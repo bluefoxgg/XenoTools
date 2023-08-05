@@ -8,6 +8,7 @@ public class Counter {
     public Counter(String type, String channelId, String guildId) {
         this.type = type;
         this.channelId = channelId;
+        this.guildId = guildId;
     }
 
     public void setType(String type) {

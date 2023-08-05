@@ -18,13 +18,13 @@ public class CounterHandler {
 
     public static void initialize(JDA jda) {
         jdaInstance = jda;
-        scheduler.scheduleAtFixedRate(() -> updateCounters(), 0, 5, TimeUnit.MINUTES);
+        scheduler.scheduleAtFixedRate(() -> updateCounters(), 0, 10, TimeUnit.MINUTES);
     }
 
     private static void updateCounters() {
         System.out.println("Updating counters");
         try {
-            counters = instance.getAllCounters();
+            counters = instance.getCounters();
             for (Counter counter : counters) {
                 updateCounter(counter);
             }
@@ -37,7 +37,7 @@ public class CounterHandler {
         VoiceChannel voiceChannel = jdaInstance.getVoiceChannelById(counter.getChannelId());
         if (voiceChannel == null) {
             System.out.println("Voice channel is invalid, removing it from the database");
-            instance.removeCounter(counter.getGuildId(), counter.getChannelId());
+            instance.removeCounter(jdaInstance.getGuildById(counter.getGuildId()), counter.getChannelId());
             return;
         }
 

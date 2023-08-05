@@ -19,13 +19,13 @@ public class Ready extends ListenerAdapter {
 
         for (Guild guild : event.getJDA().getGuilds()) {
             // Leave guild if banned
-            if (database.isGuildBanned(guild.getId())) {
+            if (database.isGuildBanned(guild)) {
                 guild.leave().queue();
                 continue;
             }
             // Ensure guild exists in database
             try {
-                if (!database.getInstance().guildExists(guild.getId())) {
+                if (!database.getInstance().guildExists(guild)) {
                     database.getInstance().addGuild(guild.getId());
                 }
             } catch (SQLException e) {

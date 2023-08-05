@@ -1,6 +1,8 @@
 package com.bluefoxhost.handlers;
 
 import com.bluefoxhost.models.Counter;
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.VoiceChannel;
 
 import java.sql.*;
 import java.util.ArrayList;
@@ -9,7 +11,7 @@ import java.util.List;
 
 public class DatabaseHandler {
     private static DatabaseHandler INSTANCE;
-    private Connection connection;
+    private final Connection connection;
     private final HashMap<String, Boolean> bannedGuilds = new HashMap<>();
 
     public DatabaseHandler(String url, String username, String password) throws SQLException, ClassNotFoundException {
@@ -26,66 +28,103 @@ public class DatabaseHandler {
         INSTANCE = new DatabaseHandler(url, username, password);
     }
 
-
-    public void createGuildsTable() throws SQLException {
-        String sql = "CREATE TABLE IF NOT EXISTS guilds (" +
-                "guild_id VARCHAR(255) NOT NULL PRIMARY KEY," +
-                "premium BOOLEAN DEFAULT FALSE," +
-                "disabled_commands TEXT," +
-                "banned BOOLEAN DEFAULT FALSE" +
-                ")";
-
-        try (Statement stmt = connection.createStatement()) {
+    public void createGuildsTable() {
+        try {
+            String sql = "CREATE TABLE IF NOT EXISTS guilds (" +
+                    "guild_id VARCHAR(255) NOT NULL PRIMARY KEY," +
+                    "premium BOOLEAN DEFAULT FALSE," +
+                    "disabled_commands TEXT," +
+                    "banned BOOLEAN DEFAULT FALSE" +
+                    ")";
+            Statement stmt = connection.createStatement();
             stmt.execute(sql);
+        } catch (SQLException e) {
+            System.err.println("Error creating guilds table: " + e.getMessage());
+            e.printStackTrace();
         }
     }
 
-    public void createCountersTable() throws SQLException {
-        String sql = "CREATE TABLE IF NOT EXISTS counters (" +
-                "id BIGINT AUTO_INCREMENT PRIMARY KEY," +
-                "guild_id VARCHAR(255) NOT NULL," +
-                "type VARCHAR(255) NOT NULL," +
-                "channel_id VARCHAR(255) NOT NULL," +
-                "FOREIGN KEY (guild_id) REFERENCES guilds(guild_id)" +
-                ")";
-
-        try (Statement stmt = connection.createStatement()) {
+    public void createCountersTable() {
+        try {
+            String sql = "CREATE TABLE IF NOT EXISTS counters (" +
+                    "id BIGINT AUTO_INCREMENT PRIMARY KEY," +
+                    "guild_id VARCHAR(255) NOT NULL," +
+                    "type VARCHAR(255) NOT NULL," +
+                    "channel_id VARCHAR(255) NOT NULL," +
+                    "FOREIGN KEY (guild_id) REFERENCES guilds(guild_id)" +
+                    ")";
+            Statement stmt = connection.createStatement();
             stmt.execute(sql);
+        } catch (SQLException e) {
+            System.err.println("Error creating counters table: " + e.getMessage());
+            e.printStackTrace();
         }
     }
 
-    public void createCounter(String guildId, String type, String channelId) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("INSERT INTO counters (guild_id, type, channel_id) VALUES (?, ?, ?)");
-        stmt.setString(1, guildId);
-        stmt.setString(2, type);
-        stmt.setString(3, channelId);
-        stmt.executeUpdate();
+    public void createCounter(Guild guild, String type, VoiceChannel channel) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("INSERT INTO counters (guild_id, type, channel_id) VALUES (?, ?, ?)");
+            stmt.setString(1, guild.getId());
+            stmt.setString(2, type);
+            stmt.setString(3, channel.getId());
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error creating counter: " + e.getMessage());
+            e.printStackTrace();
+        }
     }
 
-    public void removeCounter(String guildId, String channelId) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("DELETE FROM counters WHERE guild_id = ? AND channel_id = ?");
-        stmt.setString(1, guildId);
-        stmt.setString(2, channelId);
-        stmt.executeUpdate();
+    public void removeCounter(Guild guild, VoiceChannel channel) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("DELETE FROM counters WHERE guild_id = ? AND channel_id = ?");
+            stmt.setString(1, guild.getId());
+            stmt.setString(2, channel.getId());
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error removing counter: " + e.getMessage());
+            e.printStackTrace();
+        }
     }
 
-    public List<Counter> getCounters(String guildId) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("SELECT type, channel_id FROM counters WHERE guild_id = ?");
-        stmt.setString(1, guildId);
-        ResultSet rs = stmt.executeQuery();
+    public void removeCounter(Guild guild, String channelId) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("DELETE FROM counters WHERE guild_id = ? AND channel_id = ?");
+            stmt.setString(1, guild.getId());
+            stmt.setString(2, channelId);
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error removing counter: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    public List<Counter> getCounters(Guild guild) {
         List<Counter> counters = new ArrayList<>();
-        while(rs.next()) {
-            counters.add(new Counter(rs.getString("type"), rs.getString("channel_id"), rs.getString("guild_id")));
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT type, channel_id, guild_id FROM counters WHERE guild_id = ?");
+            stmt.setString(1, guild.getId());
+            ResultSet rs = stmt.executeQuery();
+            while (rs.next()) {
+                counters.add(new Counter(rs.getString("type"), rs.getString("channel_id"), rs.getString("guild_id")));
+            }
+        } catch (SQLException e) {
+            System.err.println("Error getting counters: " + e.getMessage());
+            e.printStackTrace();
         }
         return counters;
     }
 
-    public List<Counter> getAllCounters() throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("SELECT guild_id, type, channel_id FROM counters");
-        ResultSet rs = stmt.executeQuery();
+    public List<Counter> getCounters() {
         List<Counter> counters = new ArrayList<>();
-        while(rs.next()) {
-            counters.add(new Counter(rs.getString("type"), rs.getString("channel_id"), rs.getString("guild_id")));
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT guild_id, type, channel_id FROM counters");
+            ResultSet rs = stmt.executeQuery();
+            while (rs.next()) {
+                counters.add(new Counter(rs.getString("type"), rs.getString("channel_id"), rs.getString("guild_id")));
+            }
+        } catch (SQLException e) {
+            System.err.println("Error getting counters: " + e.getMessage());
+            e.printStackTrace();
         }
         return counters;
     }
@@ -94,60 +133,96 @@ public class DatabaseHandler {
         return bannedGuilds;
     }
 
-    public void cacheBannedGuilds() throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("SELECT guild_id FROM guilds WHERE banned = TRUE");
-        ResultSet rs = stmt.executeQuery();
-        while(rs.next()){
-            bannedGuilds.put(rs.getString("guild_id"), true);
+    public void cacheBannedGuilds() {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT guild_id FROM guilds WHERE banned = TRUE");
+            ResultSet rs = stmt.executeQuery();
+            while (rs.next()) {
+                bannedGuilds.put(rs.getString("guild_id"), true);
+            }
+        } catch (SQLException e) {
+            System.err.println("Error caching banned guilds: " + e.getMessage());
+            e.printStackTrace();
         }
     }
 
-    public boolean isGuildBanned(String guildId) {
-        return bannedGuilds.containsKey(guildId);
+    public boolean isGuildBanned(Guild guild) {
+        return bannedGuilds.containsKey(guild.getId());
     }
 
-    public boolean isGuildPremium(String guildId) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("SELECT premium FROM guilds WHERE guild_id = ?");
-        stmt.setString(1, guildId);
-        ResultSet rs = stmt.executeQuery();
-        if (rs.next()) {
-            return rs.getBoolean("premium");
+    public boolean isGuildPremium(Guild guild) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT premium FROM guilds WHERE guild_id = ?");
+            stmt.setString(1, guild.getId());
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                return rs.getBoolean("premium");
+            }
+        } catch (SQLException e) {
+            System.err.println("Error checking premium status for guild: " + guild.getId());
+            e.printStackTrace();
         }
         return false;
     }
 
-    public void banGuild(String guildId) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("UPDATE guilds SET banned = TRUE WHERE guild_id = ?");
-        stmt.setString(1, guildId);
-        stmt.executeUpdate();
-        bannedGuilds.put(guildId, true);
+
+    public void banGuild(Guild guild) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("UPDATE guilds SET banned = TRUE WHERE guild_id = ?");
+            stmt.setString(1, guild.getId());
+            stmt.executeUpdate();
+            bannedGuilds.put(guild.getId(), true);
+        } catch (SQLException e) {
+            System.err.println("Error banning guild: " + guild.getId());
+            e.printStackTrace();
+        }
     }
 
-    public boolean guildExists(String guildId) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("SELECT * FROM guilds WHERE guild_id = ?");
-        stmt.setString(1, guildId);
-        ResultSet rs = stmt.executeQuery();
-
-        return rs.next();
+    public boolean guildExists(Guild guild) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT * FROM guilds WHERE guild_id = ?");
+            stmt.setString(1, guild.getId());
+            ResultSet rs = stmt.executeQuery();
+            return rs.next();
+        } catch (SQLException e) {
+            System.err.println("Error checking if guild exists: " + guild.getId());
+            e.printStackTrace();
+        }
+        return false;
     }
 
     public void addGuild(String guildId) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("INSERT INTO guilds (guild_id) VALUES (?)");
-        stmt.setString(1, guildId);
-        stmt.executeUpdate();
+        try {
+            PreparedStatement stmt = connection.prepareStatement("INSERT INTO guilds (guild_id) VALUES (?)");
+            stmt.setString(1, guildId);
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error adding guild: " + guildId);
+            e.printStackTrace();
+        }
     }
 
-    public void removeGuild(String guildId) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("DELETE FROM guilds WHERE guild_id = ?");
-        stmt.setString(1, guildId);
-        stmt.executeUpdate();
+    public void removeGuild(Guild guild) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("DELETE FROM guilds WHERE guild_id = ?");
+            stmt.setString(1, guild.getId());
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error removing guild: " + guild.getId());
+            e.printStackTrace();
+        }
     }
 
-    public void updateGuild(String guildId, GuildColumns column, String value) throws SQLException {
-        PreparedStatement stmt = connection.prepareStatement("UPDATE guilds SET " + column.name().toLowerCase() + " = ? WHERE guild_id = ?");
-        stmt.setString(1, value);
-        stmt.setString(2, guildId);
-        stmt.executeUpdate();
+    public void updateGuild(Guild guild, GuildColumns column, String value) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("UPDATE guilds SET " + column.name().toLowerCase() + " = ? WHERE guild_id = ?");
+            stmt.setString(1, value);
+            stmt.setString(2, guild.getId());
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error updating guild: " + guild.getId());
+            e.printStackTrace();
+        }
     }
 
     public enum GuildColumns {
@@ -156,4 +231,5 @@ public class DatabaseHandler {
         DISABLED_COMMANDS,
         BANNED
     }
+
 }

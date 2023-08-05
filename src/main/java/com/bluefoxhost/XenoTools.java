@@ -4,10 +4,7 @@ import com.bluefoxhost.commands.admin.Counter;
 import com.bluefoxhost.commands.admin.Premium;
 import com.bluefoxhost.commands.admin.Purge;
 import com.bluefoxhost.commands.general.*;
-import com.bluefoxhost.events.GuildJoin;
-import com.bluefoxhost.events.GuildLeave;
-import com.bluefoxhost.events.Ready;
-import com.bluefoxhost.events.SlashCommand;
+import com.bluefoxhost.events.*;
 import com.bluefoxhost.handlers.CommandHandler;
 import com.bluefoxhost.handlers.CounterHandler;
 import com.bluefoxhost.handlers.StatusHandler;
@@ -48,7 +45,7 @@ public class XenoTools {
         CommandHandler.register(new Stats(), new IPLookup(), new Ping(), new ServerInfo(), new Purge(), new UserInfo(), new Help(), new MCServer(), new Premium(), new Counter());
 
         // Register events
-        builder.addEventListeners(new Ready(), new SlashCommand(), new GuildJoin(), new GuildLeave());
+        builder.addEventListeners(new Ready(), new SlashCommand(), new GuildJoin(), new GuildLeave(), new VoiceChannelDelete());
 
         // Build JDA instance
         JDA jda = builder.build().awaitReady();

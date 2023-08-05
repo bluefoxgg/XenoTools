@@ -32,13 +32,8 @@ public class Premium extends Command {
 
         DatabaseHandler instance = DatabaseHandler.getInstance();
         boolean premium = false;
-        try {
-            if (!instance.guildExists(event.getGuild().getId())) {
-                premium = instance.isGuildPremium(guild.getId());
-            }
-        } catch (SQLException e) {
-            System.err.println("Error fetching premium status for guild " + event.getGuild().getId() + " in database");
-            e.printStackTrace();
+        if (!instance.guildExists(event.getGuild())) {
+            premium = instance.isGuildPremium(guild);
         }
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()

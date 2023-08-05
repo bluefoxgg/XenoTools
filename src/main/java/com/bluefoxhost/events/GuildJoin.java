@@ -34,7 +34,7 @@ public class GuildJoin extends ListenerAdapter {
         // Ensure guild exists in database
         DatabaseHandler instance = DatabaseHandler.getInstance();
         try {
-            if (!instance.guildExists(event.getGuild().getId())) {
+            if (!instance.guildExists(event.getGuild())) {
                 instance.addGuild(event.getGuild().getId());
             }
         } catch (SQLException e) {
@@ -43,7 +43,7 @@ public class GuildJoin extends ListenerAdapter {
         }
 
         // Check if guild is banned
-        if (instance.isGuildBanned(event.getGuild().getId())) {
+        if (instance.isGuildBanned(event.getGuild())) {
             event.getGuild().leave().queue();
         }
 
