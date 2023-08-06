@@ -54,6 +54,9 @@ public class CounterHandler {
                 voiceChannel.getManager().setName("Channels: " + voiceChannel.getGuild().getChannels().size()).queue();
                 break;
             }
+            case "boosts": {
+                voiceChannel.getManager().setName("Boosts: " + voiceChannel.getGuild().getBoostCount()).queue();
+            }
         }
     }
 }

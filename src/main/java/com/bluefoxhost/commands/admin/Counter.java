@@ -24,6 +24,7 @@ public class Counter extends Command {
                                                 .addChoice("members", "members")
                                                 .addChoice("roles", "roles")
                                                 .addChoice("channels", "channels")
+                                                .addChoice("boosts", "boosts")
                                 )
                 )
         );
@@ -82,6 +83,16 @@ public class Counter extends Command {
                     }
                     case "channels": {
                         guild.createVoiceChannel("Channels: " + guild.getChannels().size()).queue(newVoiceChannel -> {
+                            try {
+                                instance.createCounter(guild, type, newVoiceChannel);
+                            } catch (Exception e) {
+                                e.printStackTrace();
+                            }
+                        });
+                        break;
+                    }
+                    case "boosts": {
+                        guild.createVoiceChannel("Boosts: " + guild.getBoostCount()).queue(newVoiceChannel -> {
                             try {
                                 instance.createCounter(guild, type, newVoiceChannel);
                             } catch (Exception e) {
