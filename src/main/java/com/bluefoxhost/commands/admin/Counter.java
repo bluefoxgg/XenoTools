@@ -2,6 +2,7 @@ package com.bluefoxhost.commands.admin;
 
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.handlers.DatabaseHandler;
+import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
@@ -9,8 +10,6 @@ import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
-
-import java.sql.SQLException;
 
 public class Counter extends Command {
 
@@ -40,12 +39,18 @@ public class Counter extends Command {
         // Check limits
         if (instance.isGuildPremium(event.getGuild())) {
             if (instance.getCounters(guild).size() >= Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)))) {
-                event.getHook().editOriginal("You have reached the maximum amount of counters for this server.").queue();
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle("Limit Reached")
+                        .setDescription("You have reached the maximum amount of counters for this server.");
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 return;
             }
         } else {
             if (instance.getCounters(guild).size() >= Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)))) {
-                event.getHook().editOriginal("You have reached the maximum amount of counters for this server. You can upgrade to premium to get more counters.").queue();
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle("Limit Reached")
+                        .setDescription("You have reached the maximum amount of counters for this server. To access more counters, you can upgrade to our premium plan, which allows for up to 6 counters.");
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 return;
             }
         }
@@ -88,7 +93,10 @@ public class Counter extends Command {
 
                 }
 
-                event.getHook().editOriginal("Counter created").queue();
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle("Counter Created")
+                        .setDescription("A new counter has been created. This counter voice channel will update every 10 minutes approximately.");
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
 
