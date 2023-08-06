@@ -13,7 +13,7 @@ public class Ready extends ListenerAdapter {
 
     @Override
     public void onReady(ReadyEvent event) {
-        event.getJDA().getPresence().setActivity(Activity.playing(" just started"));
+        event.getJDA().getPresence().setActivity(Activity.watching(event.getGuildTotalCount() + " guilds"));
 
         DatabaseHandler database = DatabaseHandler.getInstance();
 

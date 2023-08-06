@@ -16,7 +16,7 @@ public class StatusHandler {
 
     public static void initialize(JDA jda) {
         jdaInstance = jda;
-        scheduler.scheduleAtFixedRate(() -> updateStatus(false), 0, 5, TimeUnit.MINUTES);
+        scheduler.scheduleAtFixedRate(() -> updateStatus(), 0, 1, TimeUnit.MINUTES);
     }
 
     public static void increase() {
@@ -31,9 +31,9 @@ public class StatusHandler {
         }
     }
 
-    public static void updateStatus(boolean force) {
+    public static void updateStatus() {
         synchronized (lock) {
-            if (force || guildCountChange.get() != 0) {
+            if (guildCountChange.get() != 0) {
                 int currentGuildCount = jdaInstance.getGuilds().size();
                 jdaInstance.getPresence().setActivity(Activity.watching(currentGuildCount + " guilds"));
                 guildCountChange.set(0);
