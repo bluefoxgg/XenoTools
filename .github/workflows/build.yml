@@ -1,0 +1,27 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - production
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v2
+      
+      - name: Set up JDK
+        uses: actions/setup-java@v2
+        with:
+          distribution: 'adopt'
+          java-version: 8
+      
+      - name: Build with Maven
+        run: mvn clean package
+
+      - name: Create Release and Upload JAR
+        if: success()
+        uses: gh release create ${{ github.ref }} target/*.jar --title "Release ${{ github.ref }}" --notes "New release of the bot"
