@@ -98,6 +98,22 @@ public class DatabaseHandler {
         }
     }
 
+    public Counter getCounter(VoiceChannel channel) {
+        Counter counter = null;
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT type, channel_id, guild_id FROM counters WHERE channel_id = ?");
+            stmt.setString(1, channel.getId());
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                counter = new Counter(rs.getString("type"), rs.getString("channel_id"), rs.getString("guild_id"));
+            }
+        } catch (SQLException e) {
+            System.err.println("Error getting counter: " + e.getMessage());
+            e.printStackTrace();
+        }
+        return counter;
+    }
+
     public List<Counter> getCounters(Guild guild) {
         List<Counter> counters = new ArrayList<>();
         try {
