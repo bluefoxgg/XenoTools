@@ -16,7 +16,7 @@ public class StatusHandler {
 
     public static void initialize(JDA jda) {
         jdaInstance = jda;
-        scheduler.scheduleAtFixedRate(() -> updateStatus(), 0, 1, TimeUnit.MINUTES);
+        scheduler.scheduleAtFixedRate(() -> updateStatus(), 0, 5, TimeUnit.MINUTES);
     }
 
     public static void increase() {
