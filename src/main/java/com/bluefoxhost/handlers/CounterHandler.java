@@ -18,7 +18,7 @@ public class CounterHandler {
 
     public static void initialize(JDA jda) {
         jdaInstance = jda;
-        scheduler.scheduleAtFixedRate(() -> updateCounters(), 0, 10, TimeUnit.MINUTES);
+        scheduler.scheduleAtFixedRate(CounterHandler::updateCounters, 0, 10, TimeUnit.MINUTES);
     }
 
     private static void updateCounters() {

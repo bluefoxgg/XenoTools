@@ -9,7 +9,6 @@ import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 
 import java.awt.*;
-import java.sql.SQLException;
 
 public class Premium extends Command {
 
@@ -31,10 +30,7 @@ public class Premium extends Command {
         }
 
         DatabaseHandler instance = DatabaseHandler.getInstance();
-        boolean premium = false;
-        if (!instance.guildExists(event.getGuild())) {
-            premium = instance.isGuildPremium(guild);
-        }
+        boolean premium = instance.isGuildPremium(guild);
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle("Premium")
