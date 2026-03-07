@@ -23,6 +23,7 @@ import com.bluefoxhost.handlers.DatabaseHandler;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.utils.cache.CacheFlag;
 
 import javax.security.auth.login.LoginException;
@@ -66,12 +67,19 @@ public class XenoTools {
                 new Premium(),
                 new Counter()
         };
+        ListenerAdapter[] eventListeners = {
+                new Ready(),
+                new SlashCommand(),
+                new GuildJoin(),
+                new GuildLeave(),
+                new VoiceChannelDelete()
+        };
 
         // Register commands
         CommandHandler.register(commands);
 
         // Register events
-        builder.addEventListeners(new Ready(), new SlashCommand(), new GuildJoin(), new GuildLeave(), new VoiceChannelDelete());
+        builder.addEventListeners(eventListeners);
 
         // Build JDA instance
         JDA jda = builder.build().awaitReady();
