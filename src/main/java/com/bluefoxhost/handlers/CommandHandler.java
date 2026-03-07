@@ -4,11 +4,13 @@ import com.bluefoxhost.commands.Command;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
 public class CommandHandler extends ListenerAdapter {
-    public static final Map<String, Command> commands = new HashMap<>();
+    private static final Map<String, Command> commands = new HashMap<>();
 
     public static void register(Command command) {
         commands.put(command.getCommandData().getName(), command);
@@ -18,6 +20,10 @@ public class CommandHandler extends ListenerAdapter {
         for (Command command : commands) {
             register(command);
         }
+    }
+
+    public static Collection<Command> getRegisteredCommands() {
+        return Collections.unmodifiableCollection(commands.values());
     }
 
     public static void remove(String commandName) {
