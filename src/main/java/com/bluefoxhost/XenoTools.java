@@ -3,8 +3,19 @@ package com.bluefoxhost;
 import com.bluefoxhost.commands.admin.Counter;
 import com.bluefoxhost.commands.admin.Premium;
 import com.bluefoxhost.commands.admin.Purge;
-import com.bluefoxhost.commands.general.*;
-import com.bluefoxhost.events.*;
+import com.bluefoxhost.commands.general.Help;
+import com.bluefoxhost.commands.general.IPLookup;
+import com.bluefoxhost.commands.general.MCServer;
+import com.bluefoxhost.commands.general.Ping;
+import com.bluefoxhost.commands.general.ServerInfo;
+import com.bluefoxhost.commands.general.Stats;
+import com.bluefoxhost.commands.general.UserInfo;
+import com.bluefoxhost.commands.Command;
+import com.bluefoxhost.events.GuildJoin;
+import com.bluefoxhost.events.GuildLeave;
+import com.bluefoxhost.events.Ready;
+import com.bluefoxhost.events.SlashCommand;
+import com.bluefoxhost.events.VoiceChannelDelete;
 import com.bluefoxhost.handlers.CommandHandler;
 import com.bluefoxhost.handlers.CounterHandler;
 import com.bluefoxhost.handlers.StatusHandler;
@@ -21,7 +32,9 @@ public class XenoTools {
     public static void main(String[] args) throws LoginException, InterruptedException, SQLException, ClassNotFoundException {
         Dotenv dotenv = Dotenv.load();
         String token = dotenv.get("DISCORD_TOKEN");
-        if (token == null) throw new RuntimeException("Missing DISCORD_TOKEN environment variable");
+        if (token == null) {
+            throw new RuntimeException("Missing DISCORD_TOKEN environment variable");
+        }
 
         // Initialize MySQL connection
         DatabaseHandler.initialize(
@@ -41,8 +54,21 @@ public class XenoTools {
         builder.disableCache(CacheFlag.MEMBER_OVERRIDES, CacheFlag.VOICE_STATE);
         builder.setBulkDeleteSplittingEnabled(false);
 
+        Command[] commands = {
+                new Stats(),
+                new IPLookup(),
+                new Ping(),
+                new ServerInfo(),
+                new Purge(),
+                new UserInfo(),
+                new Help(),
+                new MCServer(),
+                new Premium(),
+                new Counter()
+        };
+
         // Register commands
-        CommandHandler.register(new Stats(), new IPLookup(), new Ping(), new ServerInfo(), new Purge(), new UserInfo(), new Help(), new MCServer(), new Premium(), new Counter());
+        CommandHandler.register(commands);
 
         // Register events
         builder.addEventListeners(new Ready(), new SlashCommand(), new GuildJoin(), new GuildLeave(), new VoiceChannelDelete());
@@ -57,16 +83,8 @@ public class XenoTools {
         CounterHandler.initialize(jda);
 
         // Update list of slash commands
-        jda.upsertCommand(new IPLookup().getCommandData()).queue();
-        jda.upsertCommand(new Stats().getCommandData()).queue();
-        jda.upsertCommand(new Ping().getCommandData()).queue();
-        jda.upsertCommand(new ServerInfo().getCommandData()).queue();
-        jda.upsertCommand(new Purge().getCommandData()).queue();
-        jda.upsertCommand(new UserInfo().getCommandData()).queue();
-        jda.upsertCommand(new Help().getCommandData()).queue();
-        jda.upsertCommand(new MCServer().getCommandData()).queue();
-        jda.upsertCommand(new Premium().getCommandData()).queue();
-        jda.upsertCommand(new Counter().getCommandData()).queue();
-
+        for (Command command : commands) {
+            jda.upsertCommand(command.getCommandData()).queue();
+        }
     }
 }
