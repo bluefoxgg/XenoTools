@@ -34,21 +34,31 @@ public class MCServer extends Command {
         String json = fetchMinecraftServerInfo(host, port);
         if (json != null) {
             JSONObject jsonObject = new JSONObject(json);
+            JSONObject version = jsonObject.optJSONObject("version");
+            JSONObject players = jsonObject.optJSONObject("players");
+            JSONObject motd = jsonObject.optJSONObject("motd");
+            String versionName = version == null ? "" : version.optString("name_clean");
+            int playersOnline = players == null ? 0 : players.optInt("online");
+            int playersMax = players == null ? 0 : players.optInt("max");
+            String motdText = motd == null ? "" : motd.optString("clean");
 
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle("Minecraft Server Status")
-                    .setDescription(
-                            "**Online**: " + jsonObject.optBoolean("online") + "\n" +
-                                    "**Host**: " + jsonObject.optString("host") + "\n" +
-                                    "**Port**: " + jsonObject.optInt("port") + "\n" +
-                                    "**Version**: " + jsonObject.optJSONObject("version").optString("name_clean") + "\n" +
-                                    "**Players**: " + jsonObject.optJSONObject("players").optInt("online") + "/" + jsonObject.optJSONObject("players").optInt("max") + "\n" +
-                                    "**MOTD**: ```" + jsonObject.optJSONObject("motd").optString("clean") + "```"
-                    )
+                    .setTitle(tr(event, "mc.title"))
+                    .setDescription(tr(
+                            event,
+                            "mc.desc",
+                            jsonObject.optBoolean("online"),
+                            jsonObject.optString("host"),
+                            jsonObject.optInt("port"),
+                            versionName,
+                            playersOnline,
+                            playersMax,
+                            motdText
+                    ))
                     .setThumbnail("https://api.mcstatus.io/v2/icon/" + host + ":" + port);
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         } else {
-            event.getHook().editOriginal("Failed to fetch minecraft server information for: " + host + ":" + port).queue();
+            event.getHook().editOriginal(tr(event, "mc.failed", host, port)).queue();
         }
     }
 

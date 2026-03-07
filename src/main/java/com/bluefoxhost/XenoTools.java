@@ -6,6 +6,7 @@ import com.bluefoxhost.commands.admin.Premium;
 import com.bluefoxhost.commands.admin.Purge;
 import com.bluefoxhost.commands.general.Help;
 import com.bluefoxhost.commands.general.IPLookup;
+import com.bluefoxhost.commands.general.Language;
 import com.bluefoxhost.commands.general.MCServer;
 import com.bluefoxhost.commands.general.Ping;
 import com.bluefoxhost.commands.general.ServerInfo;
@@ -38,6 +39,7 @@ public class XenoTools {
     private static final Command[] COMMANDS = {
             new Stats(),
             new IPLookup(),
+            new Language(),
             new Ping(),
             new ServerInfo(),
             new Purge(),

@@ -1,0 +1,157 @@
+package com.bluefoxhost.util;
+
+import java.text.MessageFormat;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+public final class I18n {
+    public static final String DEFAULT_LANGUAGE = "en";
+    private static final Map<String, Map<String, String>> TRANSLATIONS = new HashMap<>();
+
+    static {
+        Map<String, String> en = new HashMap<>();
+        en.put("common.error", "Error");
+        en.put("common.success", "Success");
+        en.put("common.none", "None");
+        en.put("common.unknown", "Unknown");
+        en.put("error.guild_only", "This command can only be used in a server.");
+        en.put("error.no_permission_admin", "You must have Administrator permissions to use this command.");
+        en.put("error.bot_manage_messages", "I need the 'Manage Messages' permission in this channel to delete messages.");
+        en.put("error.amount_range", "Amount must be between 1 and 100.");
+        en.put("help.title", "Help");
+        en.put("help.category.general", "General");
+        en.put("help.category.admin", "Admin");
+        en.put("help.category.other", "Other");
+        en.put("ping.title", "Latency");
+        en.put("ping.value", "{0} ms");
+        en.put("stats.title", "Bot Statistics");
+        en.put("stats.uptime", "Uptime");
+        en.put("stats.guild_count", "Guild Count");
+        en.put("stats.memory_usage", "Memory Usage");
+        en.put("stats.memory_value", "{0} MB");
+        en.put("stats.uptime_value", "{0} days, {1} hours, {2} minutes, {3} seconds");
+        en.put("server_info.title", "Server Information");
+        en.put("server_info.desc", "**ID**: {0}\n**Name**: {1}\n**Description**: {2}\n**Owner**: {3}\n**Members**: {4}\n**Boosts**: {5}\n**Boost Role**: {6}\n**Creation**: {7}\n");
+        en.put("user_info.title", "User Information");
+        en.put("user_info.desc", "**ID**: {0}\n**Name**: {1}\n**Creation**: {2}\n**Bot**: {3}");
+        en.put("user_info.yes", "yes");
+        en.put("user_info.no", "no");
+        en.put("premium.title", "Premium");
+        en.put("premium.enabled", "This server has premium");
+        en.put("premium.disabled", "This server does not have premium");
+        en.put("purge.deleted", "Deleted {0} messages.");
+        en.put("counter.limit_title", "Limit Reached");
+        en.put("counter.limit_free", "You have reached the maximum amount of counters for this server. To access more counters, you can upgrade to our premium plan, which allows for up to {0} counters.");
+        en.put("counter.limit_premium", "You have reached the maximum amount of counters for this server.");
+        en.put("counter.created_title", "Counter Created");
+        en.put("counter.created_desc", "A new counter has been created. This counter voice channel will update every 10 minutes approximately.");
+        en.put("counter.prefix.members", "Members");
+        en.put("counter.prefix.roles", "Roles");
+        en.put("counter.prefix.channels", "Channels");
+        en.put("counter.prefix.boosts", "Boosts");
+        en.put("ip_lookup.title", "IP Lookup");
+        en.put("ip_lookup.desc", "**IP**: {0}\n**Hostname**: {1}\n**Anycast**: {2}\n**City**: {3}\n**Region**: {4}\n**Country**: {5}\n**Location**: {6}\n**Organization**: {7}\n**Postal Code**: {8}\n**Timezone**: {9}\n");
+        en.put("ip_lookup.failed", "Failed to fetch information for IP: {0}");
+        en.put("mc.title", "Minecraft Server Status");
+        en.put("mc.desc", "**Online**: {0}\n**Host**: {1}\n**Port**: {2}\n**Version**: {3}\n**Players**: {4}/{5}\n**MOTD**: ```{6}```");
+        en.put("mc.failed", "Failed to fetch minecraft server information for: {0}:{1}");
+        en.put("language.current_title", "Language");
+        en.put("language.current_desc", "Current language: **{0}**\nSupported: {1}");
+        en.put("language.updated_title", "Language Updated");
+        en.put("language.updated_desc", "Server language set to **{0}**.");
+        en.put("language.invalid", "Unsupported language code. Supported: {0}");
+
+        Map<String, String> es = new HashMap<>();
+        es.put("common.error", "Error");
+        es.put("common.success", "Exito");
+        es.put("common.none", "Ninguno");
+        es.put("common.unknown", "Desconocido");
+        es.put("error.guild_only", "Este comando solo se puede usar en un servidor.");
+        es.put("error.no_permission_admin", "Debes tener permisos de Administrador para usar este comando.");
+        es.put("error.bot_manage_messages", "Necesito el permiso 'Manage Messages' en este canal para borrar mensajes.");
+        es.put("error.amount_range", "La cantidad debe estar entre 1 y 100.");
+        es.put("help.title", "Ayuda");
+        es.put("help.category.general", "General");
+        es.put("help.category.admin", "Administracion");
+        es.put("help.category.other", "Otros");
+        es.put("ping.title", "Latencia");
+        es.put("ping.value", "{0} ms");
+        es.put("stats.title", "Estadisticas del Bot");
+        es.put("stats.uptime", "Tiempo activo");
+        es.put("stats.guild_count", "Cantidad de servidores");
+        es.put("stats.memory_usage", "Uso de memoria");
+        es.put("stats.memory_value", "{0} MB");
+        es.put("stats.uptime_value", "{0} dias, {1} horas, {2} minutos, {3} segundos");
+        es.put("server_info.title", "Informacion del Servidor");
+        es.put("server_info.desc", "**ID**: {0}\n**Nombre**: {1}\n**Descripcion**: {2}\n**Owner**: {3}\n**Miembros**: {4}\n**Boosts**: {5}\n**Rol de Boost**: {6}\n**Creacion**: {7}\n");
+        es.put("user_info.title", "Informacion de Usuario");
+        es.put("user_info.desc", "**ID**: {0}\n**Nombre**: {1}\n**Creacion**: {2}\n**Bot**: {3}");
+        es.put("user_info.yes", "si");
+        es.put("user_info.no", "no");
+        es.put("premium.title", "Premium");
+        es.put("premium.enabled", "Este servidor tiene premium");
+        es.put("premium.disabled", "Este servidor no tiene premium");
+        es.put("purge.deleted", "Se eliminaron {0} mensajes.");
+        es.put("counter.limit_title", "Limite Alcanzado");
+        es.put("counter.limit_free", "Has alcanzado la cantidad maxima de contadores para este servidor. Para tener mas contadores, puedes actualizar al plan premium, que permite hasta {0} contadores.");
+        es.put("counter.limit_premium", "Has alcanzado la cantidad maxima de contadores para este servidor.");
+        es.put("counter.created_title", "Contador Creado");
+        es.put("counter.created_desc", "Se ha creado un nuevo contador. Este canal de voz se actualizara aproximadamente cada 10 minutos.");
+        es.put("counter.prefix.members", "Miembros");
+        es.put("counter.prefix.roles", "Roles");
+        es.put("counter.prefix.channels", "Canales");
+        es.put("counter.prefix.boosts", "Boosts");
+        es.put("ip_lookup.title", "Busqueda de IP");
+        es.put("ip_lookup.desc", "**IP**: {0}\n**Hostname**: {1}\n**Anycast**: {2}\n**Ciudad**: {3}\n**Region**: {4}\n**Pais**: {5}\n**Ubicacion**: {6}\n**Organizacion**: {7}\n**Codigo Postal**: {8}\n**Zona Horaria**: {9}\n");
+        es.put("ip_lookup.failed", "No se pudo obtener informacion para la IP: {0}");
+        es.put("mc.title", "Estado del Servidor de Minecraft");
+        es.put("mc.desc", "**Online**: {0}\n**Host**: {1}\n**Puerto**: {2}\n**Version**: {3}\n**Jugadores**: {4}/{5}\n**MOTD**: ```{6}```");
+        es.put("mc.failed", "No se pudo obtener informacion del servidor de minecraft: {0}:{1}");
+        es.put("language.current_title", "Idioma");
+        es.put("language.current_desc", "Idioma actual: **{0}**\nCompatibles: {1}");
+        es.put("language.updated_title", "Idioma Actualizado");
+        es.put("language.updated_desc", "El idioma del servidor se establecio en **{0}**.");
+        es.put("language.invalid", "Codigo de idioma no compatible. Compatibles: {0}");
+
+        TRANSLATIONS.put("en", Collections.unmodifiableMap(en));
+        TRANSLATIONS.put("es", Collections.unmodifiableMap(es));
+    }
+
+    private I18n() {
+    }
+
+    public static String t(String language, String key, Object... args) {
+        String normalizedLanguage = normalizeLanguage(language);
+        Map<String, String> languageMap = TRANSLATIONS.get(normalizedLanguage);
+        String template = languageMap.get(key);
+        if (template == null) {
+            template = TRANSLATIONS.get(DEFAULT_LANGUAGE).getOrDefault(key, key);
+        }
+        return MessageFormat.format(template, args);
+    }
+
+    public static String normalizeLanguage(String language) {
+        if (language == null) {
+            return DEFAULT_LANGUAGE;
+        }
+        String normalized = language.toLowerCase(Locale.ROOT).trim();
+        if (TRANSLATIONS.containsKey(normalized)) {
+            return normalized;
+        }
+        return DEFAULT_LANGUAGE;
+    }
+
+    public static boolean isSupported(String language) {
+        if (language == null) {
+            return false;
+        }
+        return TRANSLATIONS.containsKey(language.toLowerCase(Locale.ROOT).trim());
+    }
+
+    public static Set<String> supportedLanguages() {
+        return Collections.unmodifiableSet(TRANSLATIONS.keySet());
+    }
+}

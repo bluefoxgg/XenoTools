@@ -13,7 +13,7 @@ import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
 public class Counter extends Command {
 
-    Dotenv dotenv = Dotenv.load();
+    private final Dotenv dotenv = Dotenv.load();
 
     public Counter() {
         super(new CommandData("counter", "Manage the current server's counters")
@@ -34,23 +34,33 @@ public class Counter extends Command {
     public void execute(SlashCommandEvent event) {
         DatabaseHandler instance = DatabaseHandler.getInstance();
         Guild guild = event.getGuild();
+        if (guild == null) {
+            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.guild_only"));
+            event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
+            return;
+        }
 
         event.deferReply().queue();
 
+        int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
+        int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
+
         // Check limits
         if (instance.isGuildPremium(event.getGuild())) {
-            if (instance.getCounters(guild).size() >= Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)))) {
+            if (instance.getCounters(guild).size() >= premiumLimit) {
                 CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle("Limit Reached")
-                        .setDescription("You have reached the maximum amount of counters for this server.");
+                        .setTitle(tr(event, "counter.limit_title"))
+                        .setDescription(tr(event, "counter.limit_premium"));
                 event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 return;
             }
         } else {
-            if (instance.getCounters(guild).size() >= Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)))) {
+            if (instance.getCounters(guild).size() >= freeLimit) {
                 CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle("Limit Reached")
-                        .setDescription("You have reached the maximum amount of counters for this server. To access more counters, you can upgrade to our premium plan, which allows for up to 6 counters.");
+                        .setTitle(tr(event, "counter.limit_title"))
+                        .setDescription(tr(event, "counter.limit_free", premiumLimit));
                 event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 return;
             }
@@ -62,7 +72,7 @@ public class Counter extends Command {
 
                 switch (type) {
                     case "members": {
-                        guild.createVoiceChannel("Members: " + guild.getMemberCount()).queue(newVoiceChannel -> {
+                        guild.createVoiceChannel(tr(event, "counter.prefix.members") + ": " + guild.getMemberCount()).queue(newVoiceChannel -> {
                             try {
                                 instance.createCounter(guild, type, newVoiceChannel);
                             } catch (Exception e) {
@@ -72,7 +82,7 @@ public class Counter extends Command {
                         break;
                     }
                     case "roles": {
-                        guild.createVoiceChannel("Roles: " + guild.getRoles().size()).queue(newVoiceChannel -> {
+                        guild.createVoiceChannel(tr(event, "counter.prefix.roles") + ": " + guild.getRoles().size()).queue(newVoiceChannel -> {
                             try {
                                 instance.createCounter(guild, type, newVoiceChannel);
                             } catch (Exception e) {
@@ -82,7 +92,7 @@ public class Counter extends Command {
                         break;
                     }
                     case "channels": {
-                        guild.createVoiceChannel("Channels: " + guild.getChannels().size()).queue(newVoiceChannel -> {
+                        guild.createVoiceChannel(tr(event, "counter.prefix.channels") + ": " + guild.getChannels().size()).queue(newVoiceChannel -> {
                             try {
                                 instance.createCounter(guild, type, newVoiceChannel);
                             } catch (Exception e) {
@@ -92,7 +102,7 @@ public class Counter extends Command {
                         break;
                     }
                     case "boosts": {
-                        guild.createVoiceChannel("Boosts: " + guild.getBoostCount()).queue(newVoiceChannel -> {
+                        guild.createVoiceChannel(tr(event, "counter.prefix.boosts") + ": " + guild.getBoostCount()).queue(newVoiceChannel -> {
                             try {
                                 instance.createCounter(guild, type, newVoiceChannel);
                             } catch (Exception e) {
@@ -105,8 +115,8 @@ public class Counter extends Command {
                 }
 
                 CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle("Counter Created")
-                        .setDescription("A new counter has been created. This counter voice channel will update every 10 minutes approximately.");
+                        .setTitle(tr(event, "counter.created_title"))
+                        .setDescription(tr(event, "counter.created_desc"));
                 event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }

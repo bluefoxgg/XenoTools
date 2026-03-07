@@ -14,13 +14,14 @@ import org.json.JSONObject;
 import java.io.IOException;
 
 public class IPLookup extends Command {
-    Dotenv dotenv = Dotenv.load();
-    private String IPINFO_TOKEN = dotenv.get("IPINFO_TOKEN");;
-    private OkHttpClient httpClient = new OkHttpClient();
+    private static final OkHttpClient HTTP_CLIENT = new OkHttpClient();
+    private final String ipInfoToken;
 
     public IPLookup() {
         super(new CommandData("iplookup", "Lookup an IP address")
                 .addOption(OptionType.STRING, "ip", "The IP address to lookup", true));
+        Dotenv dotenv = Dotenv.load();
+        this.ipInfoToken = dotenv.get("IPINFO_TOKEN");
     }
 
     @Override
@@ -43,32 +44,34 @@ public class IPLookup extends Command {
             boolean anycast = jsonObject.optBoolean("anycast");
 
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle("IP Lookup")
-                    .setDescription(
-                            "**IP**: " + ip + "\n" +
-                            "**Hostname**: " + hostname + "\n" +
-                            "**Anycast**: " + anycast + "\n" +
-                            "**City**: " + city + "\n" +
-                            "**Region**: " + region + "\n" +
-                            "**Country**: " + country + "\n" +
-                            "**Location**: " + loc + "\n" +
-                            "**Organization**: " + org + "\n" +
-                            "**Postal Code**: " + postal + "\n" +
-                            "**Timezone**: " + timezone + "\n"
-                    );
+                    .setTitle(tr(event, "ip_lookup.title"))
+                    .setDescription(tr(
+                            event,
+                            "ip_lookup.desc",
+                            ip,
+                            hostname,
+                            anycast,
+                            city,
+                            region,
+                            country,
+                            loc,
+                            org,
+                            postal,
+                            timezone
+                    ));
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         } else {
-            event.getHook().editOriginal("Failed to fetch information for IP: " + ip).queue();
+            event.getHook().editOriginal(tr(event, "ip_lookup.failed", ip)).queue();
         }
     }
 
 
     private String fetchIPInfo(String ip) {
         Request request = new Request.Builder()
-                .url("https://ipinfo.io/" + ip + "?token=" + IPINFO_TOKEN)
+                .url("https://ipinfo.io/" + ip + "?token=" + ipInfoToken)
                 .build();
 
-        try (Response response = httpClient.newCall(request).execute()) {
+        try (Response response = HTTP_CLIENT.newCall(request).execute()) {
             if (!response.isSuccessful()) throw new IOException("Unexpected code " + response);
 
             return response.body().string();

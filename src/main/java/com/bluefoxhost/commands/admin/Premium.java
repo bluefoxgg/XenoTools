@@ -22,8 +22,8 @@ public class Premium extends Command {
 
         if (guild == null) {
             CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle("Error")
-                    .setDescription("This command can only be used in a server.")
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.guild_only"))
                     .setColor(Color.RED);
             event.replyEmbeds(errorEmbed.build()).queue();
             return;
@@ -33,8 +33,8 @@ public class Premium extends Command {
         boolean premium = instance.isGuildPremium(guild);
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle("Premium")
-                .setDescription(premium ? "This server has premium" : "This server does not have premium");
+                .setTitle(tr(event, "premium.title"))
+                .setDescription(premium ? tr(event, "premium.enabled") : tr(event, "premium.disabled"));
 
         event.replyEmbeds(embedBuilder.build()).queue();
     }

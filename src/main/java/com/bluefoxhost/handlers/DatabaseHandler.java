@@ -1,6 +1,7 @@
 package com.bluefoxhost.handlers;
 
 import com.bluefoxhost.models.Counter;
+import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.VoiceChannel;
 
@@ -34,10 +35,16 @@ public class DatabaseHandler {
                     "guild_id VARCHAR(255) NOT NULL PRIMARY KEY," +
                     "premium BOOLEAN DEFAULT FALSE," +
                     "disabled_commands TEXT," +
-                    "banned BOOLEAN DEFAULT FALSE" +
+                    "banned BOOLEAN DEFAULT FALSE," +
+                    "language VARCHAR(10) DEFAULT 'en'" +
                     ")";
             Statement stmt = connection.createStatement();
             stmt.execute(sql);
+            try {
+                stmt.execute("ALTER TABLE guilds ADD COLUMN language VARCHAR(10) DEFAULT 'en'");
+            } catch (SQLException ignored) {
+                // Column likely already exists.
+            }
         } catch (SQLException e) {
             System.err.println("Error creating guilds table: " + e.getMessage());
             e.printStackTrace();
@@ -245,7 +252,36 @@ public class DatabaseHandler {
         GUILD_ID,
         PREMIUM,
         DISABLED_COMMANDS,
-        BANNED
+        BANNED,
+        LANGUAGE
+    }
+
+    public String getGuildLanguage(Guild guild) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT language FROM guilds WHERE guild_id = ?");
+            stmt.setString(1, guild.getId());
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                return I18n.normalizeLanguage(rs.getString("language"));
+            }
+        } catch (SQLException e) {
+            System.err.println("Error getting guild language for guild: " + guild.getId());
+            e.printStackTrace();
+        }
+        return I18n.DEFAULT_LANGUAGE;
+    }
+
+    public void setGuildLanguage(Guild guild, String language) {
+        String normalizedLanguage = I18n.normalizeLanguage(language);
+        try {
+            PreparedStatement stmt = connection.prepareStatement("UPDATE guilds SET language = ? WHERE guild_id = ?");
+            stmt.setString(1, normalizedLanguage);
+            stmt.setString(2, guild.getId());
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error updating guild language for guild: " + guild.getId());
+            e.printStackTrace();
+        }
     }
 
 }

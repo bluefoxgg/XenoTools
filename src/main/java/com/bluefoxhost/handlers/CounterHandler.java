@@ -1,6 +1,7 @@
 package com.bluefoxhost.handlers;
 
 import com.bluefoxhost.models.Counter;
+import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.VoiceChannel;
 
@@ -40,22 +41,23 @@ public class CounterHandler {
             instance.removeCounter(jdaInstance.getGuildById(counter.getGuildId()), counter.getChannelId());
             return;
         }
+        String language = instance.getGuildLanguage(voiceChannel.getGuild());
 
         switch (counter.getType()) {
             case "members": {
-                voiceChannel.getManager().setName("Members: " + voiceChannel.getGuild().getMemberCount()).queue();
+                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.members") + ": " + voiceChannel.getGuild().getMemberCount()).queue();
                 break;
             }
             case "roles": {
-                voiceChannel.getManager().setName("Roles: " + voiceChannel.getGuild().getRoles().size()).queue();
+                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.roles") + ": " + voiceChannel.getGuild().getRoles().size()).queue();
                 break;
             }
             case "channels": {
-                voiceChannel.getManager().setName("Channels: " + voiceChannel.getGuild().getChannels().size()).queue();
+                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.channels") + ": " + voiceChannel.getGuild().getChannels().size()).queue();
                 break;
             }
             case "boosts": {
-                voiceChannel.getManager().setName("Boosts: " + voiceChannel.getGuild().getBoostCount()).queue();
+                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.boosts") + ": " + voiceChannel.getGuild().getBoostCount()).queue();
             }
         }
     }

@@ -7,15 +7,12 @@ import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.stream.Collectors;
 
 public class Help extends Command {
-
-    private static final String TITLE = "Help";
 
     public Help() {
         super(new CommandData("help", "Get the bot's help"));
@@ -24,11 +21,11 @@ public class Help extends Command {
     @Override
     public void execute(SlashCommandEvent event) {
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(TITLE);
+                .setTitle(tr(event, "help.title"));
 
         Map<String, List<String>> commandGroups = CommandHandler.getRegisteredCommands().stream()
                 .collect(Collectors.groupingBy(
-                        Help::categoryFor,
+                        command -> categoryFor(event, command),
                         HashMap::new,
                         Collectors.mapping(
                                 command -> "`" + command.getCommandData().getName() + "`",
@@ -38,7 +35,7 @@ public class Help extends Command {
 
         commandGroups.entrySet().stream()
                 .sorted(
-                        Comparator.comparingInt((Map.Entry<String, List<String>> entry) -> categoryOrder(entry.getKey()))
+                        Comparator.comparingInt((Map.Entry<String, List<String>> entry) -> categoryOrder(event, entry.getKey()))
                                 .thenComparing(Map.Entry::getKey, String.CASE_INSENSITIVE_ORDER)
                 )
                 .forEach(entry -> embedBuilder.setField(entry.getKey(), String.join(", ", entry.getValue()), false));
@@ -47,16 +44,21 @@ public class Help extends Command {
                 .queue();
     }
 
-    private static String categoryFor(Command command) {
+    private String categoryFor(SlashCommandEvent event, Command command) {
         Package commandPackage = command.getClass().getPackage();
         String packageName = commandPackage == null ? "" : commandPackage.getName();
         String[] parts = packageName.split("\\.");
         String category = parts.length == 0 ? "Other" : parts[parts.length - 1];
         if ("commands".equals(category)) {
-            return "Other";
+            return tr(event, "help.category.other");
         }
-
-        return category.substring(0, 1).toUpperCase(Locale.ROOT) + category.substring(1);
+        if ("general".equalsIgnoreCase(category)) {
+            return tr(event, "help.category.general");
+        }
+        if ("admin".equalsIgnoreCase(category)) {
+            return tr(event, "help.category.admin");
+        }
+        return tr(event, "help.category.other");
     }
 
     private static List<String> toSortedList(List<String> commands) {
@@ -66,11 +68,11 @@ public class Help extends Command {
                 .collect(Collectors.toList());
     }
 
-    private static int categoryOrder(String category) {
-        if ("General".equalsIgnoreCase(category)) {
+    private int categoryOrder(SlashCommandEvent event, String category) {
+        if (tr(event, "help.category.general").equalsIgnoreCase(category)) {
             return 0;
         }
-        if ("Admin".equalsIgnoreCase(category)) {
+        if (tr(event, "help.category.admin").equalsIgnoreCase(category)) {
             return 1;
         }
         return 2;
