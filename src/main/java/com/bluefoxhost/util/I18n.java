@@ -62,6 +62,12 @@ public final class I18n {
         en.put("counter.list_title", "Counters");
         en.put("counter.list_empty", "This server has no configured counters.");
         en.put("counter.list_item", "Type: **{0}** | Channel: {1}");
+        en.put("counter.backup_ready", "Backup generated with {0} counters.");
+        en.put("counter.import_invalid_payload", "Invalid backup payload. Expected JSON object with a `counters` array.");
+        en.put("counter.import_empty", "Backup contains no counters.");
+        en.put("counter.import_limit", "Import exceeds this server limit ({0}). Current: {1}, Requested: {2}.");
+        en.put("counter.import_result", "Import complete. Created: {0}, Skipped: {1}.");
+        en.put("counter.type_invalid", "Invalid counter type: {0}");
         en.put("counter.unknown_subcommand", "Unknown counter subcommand.");
         en.put("ip_lookup.title", "IP Lookup");
         en.put("ip_lookup.desc", "**IP**: {0}\n**Hostname**: {1}\n**Anycast**: {2}\n**City**: {3}\n**Region**: {4}\n**Country**: {5}\n**Location**: {6}\n**Organization**: {7}\n**Postal Code**: {8}\n**Timezone**: {9}\n");
@@ -125,6 +131,12 @@ public final class I18n {
         es.put("counter.list_title", "Contadores");
         es.put("counter.list_empty", "Este servidor no tiene contadores configurados.");
         es.put("counter.list_item", "Tipo: **{0}** | Canal: {1}");
+        es.put("counter.backup_ready", "Respaldo generado con {0} contadores.");
+        es.put("counter.import_invalid_payload", "Payload de respaldo invalido. Se espera un objeto JSON con un arreglo `counters`.");
+        es.put("counter.import_empty", "El respaldo no contiene contadores.");
+        es.put("counter.import_limit", "La importacion excede el limite del servidor ({0}). Actual: {1}, Solicitado: {2}.");
+        es.put("counter.import_result", "Importacion completada. Creados: {0}, Omitidos: {1}.");
+        es.put("counter.type_invalid", "Tipo de contador invalido: {0}");
         es.put("counter.unknown_subcommand", "Subcomando de contador desconocido.");
         es.put("ip_lookup.title", "Busqueda de IP");
         es.put("ip_lookup.desc", "**IP**: {0}\n**Hostname**: {1}\n**Anycast**: {2}\n**Ciudad**: {3}\n**Region**: {4}\n**Pais**: {5}\n**Ubicacion**: {6}\n**Organizacion**: {7}\n**Codigo Postal**: {8}\n**Zona Horaria**: {9}\n");

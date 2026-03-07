@@ -11,12 +11,16 @@ import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
+import java.util.Arrays;
 import java.util.List;
 
 public class Counter extends Command {
 
     private final Dotenv dotenv = Dotenv.load();
+    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts");
 
     public Counter() {
         super(new CommandData("counter", "Manage the current server's counters")
@@ -29,7 +33,10 @@ public class Counter extends Command {
                                                 .addChoice("channels", "channels")
                                                 .addChoice("boosts", "boosts")
                                 ),
-                        new SubcommandData("list", "List existing counters")
+                        new SubcommandData("list", "List existing counters"),
+                        new SubcommandData("backup", "Export counters as JSON"),
+                        new SubcommandData("import", "Import counters from JSON")
+                                .addOptions(new OptionData(OptionType.STRING, "data", "Backup JSON data", true))
                 )
         );
     }
@@ -71,50 +78,11 @@ public class Counter extends Command {
                 }
 
                 String type = event.getOption("type").getAsString();
-
-                switch (type) {
-                    case "members": {
-                        guild.createVoiceChannel(tr(event, "counter.prefix.members") + ": " + guild.getMemberCount()).queue(newVoiceChannel -> {
-                            try {
-                                instance.createCounter(guild, type, newVoiceChannel);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        });
-                        break;
-                    }
-                    case "roles": {
-                        guild.createVoiceChannel(tr(event, "counter.prefix.roles") + ": " + guild.getRoles().size()).queue(newVoiceChannel -> {
-                            try {
-                                instance.createCounter(guild, type, newVoiceChannel);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        });
-                        break;
-                    }
-                    case "channels": {
-                        guild.createVoiceChannel(tr(event, "counter.prefix.channels") + ": " + guild.getChannels().size()).queue(newVoiceChannel -> {
-                            try {
-                                instance.createCounter(guild, type, newVoiceChannel);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        });
-                        break;
-                    }
-                    case "boosts": {
-                        guild.createVoiceChannel(tr(event, "counter.prefix.boosts") + ": " + guild.getBoostCount()).queue(newVoiceChannel -> {
-                            try {
-                                instance.createCounter(guild, type, newVoiceChannel);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        });
-                        break;
-                    }
-
+                if (!VALID_COUNTER_TYPES.contains(type)) {
+                    event.getHook().editOriginal(tr(event, "counter.type_invalid", type)).queue();
+                    return;
                 }
+                createCounterChannel(event, instance, guild, type);
 
                 CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                         .setTitle(tr(event, "counter.created_title"))
@@ -145,10 +113,96 @@ public class Counter extends Command {
                 event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
+            case "backup": {
+                List<com.bluefoxhost.models.Counter> counters = instance.getCounters(guild);
+                JSONObject payload = new JSONObject();
+                JSONArray counterArray = new JSONArray();
+                for (com.bluefoxhost.models.Counter counter : counters) {
+                    counterArray.put(new JSONObject().put("type", counter.getType()));
+                }
+                payload.put("version", 1);
+                payload.put("counters", counterArray);
+
+                String message = tr(event, "counter.backup_ready", counters.size()) + "\n```json\n" + payload.toString() + "\n```";
+                event.getHook().editOriginal(message).queue();
+                break;
+            }
+            case "import": {
+                int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
+                int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
+                int maxLimit = instance.isGuildPremium(guild) ? premiumLimit : freeLimit;
+                int currentCount = instance.getCounters(guild).size();
+
+                String data = event.getOption("data").getAsString();
+                JSONArray counterArray;
+                try {
+                    JSONObject payload = new JSONObject(data);
+                    counterArray = payload.optJSONArray("counters");
+                    if (counterArray == null) {
+                        event.getHook().editOriginal(tr(event, "counter.import_invalid_payload")).queue();
+                        return;
+                    }
+                } catch (Exception e) {
+                    event.getHook().editOriginal(tr(event, "counter.import_invalid_payload")).queue();
+                    return;
+                }
+
+                if (counterArray.length() == 0) {
+                    event.getHook().editOriginal(tr(event, "counter.import_empty")).queue();
+                    return;
+                }
+                if (currentCount + counterArray.length() > maxLimit) {
+                    event.getHook().editOriginal(tr(event, "counter.import_limit", maxLimit, currentCount, counterArray.length())).queue();
+                    return;
+                }
+
+                int created = 0;
+                int skipped = 0;
+                for (int i = 0; i < counterArray.length(); i++) {
+                    JSONObject item = counterArray.optJSONObject(i);
+                    if (item == null) {
+                        skipped++;
+                        continue;
+                    }
+                    String type = item.optString("type", "");
+                    if (!VALID_COUNTER_TYPES.contains(type)) {
+                        skipped++;
+                        continue;
+                    }
+                    createCounterChannel(event, instance, guild, type);
+                    created++;
+                }
+
+                event.getHook().editOriginal(tr(event, "counter.import_result", created, skipped)).queue();
+                break;
+            }
             default: {
                 event.getHook().editOriginal(tr(event, "counter.unknown_subcommand")).queue();
                 break;
             }
         }
+    }
+
+    private void createCounterChannel(SlashCommandEvent event, DatabaseHandler instance, Guild guild, String type) {
+        guild.createVoiceChannel(channelName(event, guild, type)).queue(newVoiceChannel -> {
+            try {
+                instance.createCounter(guild, type, newVoiceChannel);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        });
+    }
+
+    private String channelName(SlashCommandEvent event, Guild guild, String type) {
+        if ("members".equals(type)) {
+            return tr(event, "counter.prefix.members") + ": " + guild.getMemberCount();
+        }
+        if ("roles".equals(type)) {
+            return tr(event, "counter.prefix.roles") + ": " + guild.getRoles().size();
+        }
+        if ("channels".equals(type)) {
+            return tr(event, "counter.prefix.channels") + ": " + guild.getChannels().size();
+        }
+        return tr(event, "counter.prefix.boosts") + ": " + guild.getBoostCount();
     }
 }
