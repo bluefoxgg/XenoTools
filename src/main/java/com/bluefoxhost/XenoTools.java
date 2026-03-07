@@ -4,6 +4,7 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.commands.admin.Counter;
 import com.bluefoxhost.commands.admin.Premium;
 import com.bluefoxhost.commands.admin.Purge;
+import com.bluefoxhost.commands.admin.Reload;
 import com.bluefoxhost.commands.general.About;
 import com.bluefoxhost.commands.general.Help;
 import com.bluefoxhost.commands.general.IPLookup;
@@ -45,6 +46,7 @@ public class XenoTools {
             new Ping(),
             new ServerInfo(),
             new Purge(),
+            new Reload(),
             new UserInfo(),
             new Help(),
             new MCServer(),

@@ -35,6 +35,7 @@ public class Counter extends Command {
                                 ),
                         new SubcommandData("list", "List existing counters"),
                         new SubcommandData("backup", "Export counters as JSON"),
+                        new SubcommandData("clear", "Remove all counters for this server"),
                         new SubcommandData("import", "Import counters from JSON")
                                 .addOptions(new OptionData(OptionType.STRING, "data", "Backup JSON data", true))
                 )
@@ -174,6 +175,32 @@ public class Counter extends Command {
                 }
 
                 event.getHook().editOriginal(tr(event, "counter.import_result", created, skipped)).queue();
+                break;
+            }
+            case "clear": {
+                List<com.bluefoxhost.models.Counter> counters = instance.getCounters(guild);
+                if (counters.isEmpty()) {
+                    event.getHook().editOriginal(tr(event, "counter.clear_empty")).queue();
+                    return;
+                }
+
+                int removed = 0;
+                for (com.bluefoxhost.models.Counter counter : counters) {
+                    VoiceChannel voiceChannel = guild.getVoiceChannelById(counter.getChannelId());
+                    if (voiceChannel != null) {
+                        voiceChannel.delete().queue(
+                                success -> {},
+                                failure -> {}
+                        );
+                    }
+                    instance.removeCounter(guild, counter.getChannelId());
+                    removed++;
+                }
+
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "counter.clear_title"))
+                        .setDescription(tr(event, "counter.clear_result", removed));
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
             default: {

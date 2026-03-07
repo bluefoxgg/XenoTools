@@ -34,6 +34,10 @@ public class CounterHandler {
         }
     }
 
+    public static void refreshNow() {
+        updateCounters();
+    }
+
     public static void updateCounter(Counter counter) throws SQLException {
         VoiceChannel voiceChannel = jdaInstance.getVoiceChannelById(counter.getChannelId());
         if (voiceChannel == null) {
