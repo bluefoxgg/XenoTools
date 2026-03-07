@@ -5,11 +5,14 @@ import com.bluefoxhost.handlers.DatabaseHandler;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.VoiceChannel;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+
+import java.util.List;
 
 public class Counter extends Command {
 
@@ -25,7 +28,8 @@ public class Counter extends Command {
                                                 .addChoice("roles", "roles")
                                                 .addChoice("channels", "channels")
                                                 .addChoice("boosts", "boosts")
-                                )
+                                ),
+                        new SubcommandData("list", "List existing counters")
                 )
         );
     }
@@ -44,30 +48,28 @@ public class Counter extends Command {
 
         event.deferReply().queue();
 
-        int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
-        int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
-
-        // Check limits
-        if (instance.isGuildPremium(event.getGuild())) {
-            if (instance.getCounters(guild).size() >= premiumLimit) {
-                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle(tr(event, "counter.limit_title"))
-                        .setDescription(tr(event, "counter.limit_premium"));
-                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-                return;
-            }
-        } else {
-            if (instance.getCounters(guild).size() >= freeLimit) {
-                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle(tr(event, "counter.limit_title"))
-                        .setDescription(tr(event, "counter.limit_free", premiumLimit));
-                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-                return;
-            }
-        }
-
         switch (event.getSubcommandName()) {
             case "create": {
+                int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
+                int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
+
+                // Check limits
+                if (instance.isGuildPremium(guild)) {
+                    if (instance.getCounters(guild).size() >= premiumLimit) {
+                        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                                .setTitle(tr(event, "counter.limit_title"))
+                                .setDescription(tr(event, "counter.limit_premium"));
+                        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                        return;
+                    }
+                } else if (instance.getCounters(guild).size() >= freeLimit) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "counter.limit_title"))
+                            .setDescription(tr(event, "counter.limit_free", premiumLimit));
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+
                 String type = event.getOption("type").getAsString();
 
                 switch (type) {
@@ -120,7 +122,33 @@ public class Counter extends Command {
                 event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
+            case "list": {
+                List<com.bluefoxhost.models.Counter> counters = instance.getCounters(guild);
+                if (counters.isEmpty()) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "counter.list_title"))
+                            .setDescription(tr(event, "counter.list_empty"));
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
 
+                StringBuilder description = new StringBuilder();
+                for (com.bluefoxhost.models.Counter counter : counters) {
+                    VoiceChannel voiceChannel = guild.getVoiceChannelById(counter.getChannelId());
+                    String channelLabel = voiceChannel == null ? "#" + counter.getChannelId() : voiceChannel.getAsMention();
+                    description.append(tr(event, "counter.list_item", counter.getType(), channelLabel)).append("\n");
+                }
+
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "counter.list_title"))
+                        .setDescription(description.toString().trim());
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            default: {
+                event.getHook().editOriginal(tr(event, "counter.unknown_subcommand")).queue();
+                break;
+            }
         }
     }
 }

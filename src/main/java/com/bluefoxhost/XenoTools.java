@@ -4,6 +4,7 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.commands.admin.Counter;
 import com.bluefoxhost.commands.admin.Premium;
 import com.bluefoxhost.commands.admin.Purge;
+import com.bluefoxhost.commands.general.About;
 import com.bluefoxhost.commands.general.Help;
 import com.bluefoxhost.commands.general.IPLookup;
 import com.bluefoxhost.commands.general.Language;
@@ -38,6 +39,7 @@ public class XenoTools {
     private static final String MYSQL_PASSWORD_ENV = "MYSQL_PASSWORD";
     private static final Command[] COMMANDS = {
             new Stats(),
+            new About(),
             new IPLookup(),
             new Language(),
             new Ping(),
