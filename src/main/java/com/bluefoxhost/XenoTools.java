@@ -26,6 +26,7 @@ import com.bluefoxhost.services.CommandRegistry;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.PresenceService;
+import com.bluefoxhost.services.PremiumService;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -67,6 +68,7 @@ public class XenoTools {
         CommandRegistry commandRegistry = new CommandRegistry();
         PresenceService presenceService = new PresenceService(databaseService);
         CounterService counterService = new CounterService(databaseService);
+        PremiumService premiumService = new PremiumService(databaseService);
         AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService));
 
         JDABuilder builder = createBuilder(token);
@@ -74,6 +76,7 @@ public class XenoTools {
         builder.addEventListeners(createEventListeners(databaseService, commandRegistry, presenceService));
 
         JDA jda = builder.build().awaitReady();
+        premiumService.initialize();
         presenceService.initialize(jda);
         counterService.initialize(jda);
         upsertCommands(jda, COMMANDS);

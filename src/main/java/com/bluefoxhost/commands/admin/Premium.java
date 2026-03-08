@@ -8,9 +8,8 @@ import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
-import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
-import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
 import java.awt.*;
 import java.text.SimpleDateFormat;
@@ -23,11 +22,9 @@ public class Premium extends Command {
 
     public Premium() {
         super(new CommandData("premium", "Get the server's premium information")
-                .addOptions(
-                        new OptionData(OptionType.STRING, "action", "Action to perform")
-                                .addChoice("status", "status")
-                                .addChoice("trial_start", "trial_start"),
-                        new OptionData(OptionType.INTEGER, "days", "Trial length in days (default 7)")
+                .addSubcommands(
+                        new SubcommandData("status", "Show premium status"),
+                        new SubcommandData("trial", "Start a 7-day premium trial")
                 ));
     }
 
@@ -47,9 +44,12 @@ public class Premium extends Command {
         DatabaseService instance = database();
         int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
         int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
-        String action = event.getOption("action") == null ? "status" : event.getOption("action").getAsString();
+        String subcommand = event.getSubcommandName();
+        if (subcommand == null) {
+            subcommand = "status";
+        }
 
-        if ("trial_start".equals(action)) {
+        if ("trial".equals(subcommand)) {
             if (event.getMember() == null || !event.getMember().hasPermission(Permission.ADMINISTRATOR)) {
                 CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
                         .setTitle(tr(event, "common.error"))
@@ -59,25 +59,27 @@ public class Premium extends Command {
                 return;
             }
 
-            int days = event.getOption("days") == null ? DEFAULT_TRIAL_DAYS : (int) event.getOption("days").getAsLong();
-            if (days < 1) {
-                days = DEFAULT_TRIAL_DAYS;
-            }
-            if (days > 30) {
-                days = 30;
-            }
-
-            long expiresAt = instance.startPremiumTrial(guild, days);
+            long expiresAt = instance.startPremiumTrial(guild, DEFAULT_TRIAL_DAYS);
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                     .setTitle(tr(event, "premium.trial_started_title"))
-                    .setDescription(tr(event, "premium.trial_started_desc", days, formatUtc(expiresAt)));
+                    .setDescription(tr(event, "premium.trial_started_desc", DEFAULT_TRIAL_DAYS, formatUtc(expiresAt)));
             event.replyEmbeds(embedBuilder.build()).queue();
+            return;
+        }
+
+        if (!"status".equals(subcommand)) {
+            event.reply(tr(event, "premium.unknown_subcommand")).setEphemeral(true).queue();
             return;
         }
 
         boolean premium = instance.isGuildPremium(guild);
         Long expiresAt = instance.getPremiumExpiresAt(guild);
-        String expiresText = expiresAt == null ? tr(event, "premium.expires_never") : formatUtc(expiresAt);
+        String expiresText;
+        if (!premium) {
+            expiresText = tr(event, "premium.expires_not_active");
+        } else {
+            expiresText = expiresAt == null ? tr(event, "premium.expires_never") : formatUtc(expiresAt);
+        }
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "premium.title"))
                 .setDescription(premium ? tr(event, "premium.enabled") : tr(event, "premium.disabled"))

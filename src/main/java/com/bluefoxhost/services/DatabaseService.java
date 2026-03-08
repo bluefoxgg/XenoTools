@@ -203,6 +203,21 @@ public class DatabaseService {
         return false;
     }
 
+    public int expirePremiumTrials() {
+        try {
+            PreparedStatement stmt = connection.prepareStatement(
+                    "UPDATE guilds SET premium = FALSE, premium_expires_at = NULL " +
+                            "WHERE premium = TRUE AND premium_expires_at IS NOT NULL AND premium_expires_at > 0 AND premium_expires_at <= ?"
+            );
+            stmt.setLong(1, System.currentTimeMillis());
+            return stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error expiring premium trials: " + e.getMessage());
+            e.printStackTrace();
+        }
+        return 0;
+    }
+
     public void banGuild(Guild guild) {
         try {
             PreparedStatement stmt = connection.prepareStatement("UPDATE guilds SET banned = TRUE WHERE guild_id = ?");

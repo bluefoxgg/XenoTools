@@ -53,10 +53,12 @@ public final class I18n {
         en.put("premium.counter_limits_value", "Free: {0} | Premium: {1}");
         en.put("premium.expires_title", "Premium Expires");
         en.put("premium.expires_never", "Never (permanent)");
+        en.put("premium.expires_not_active", "Not active");
         en.put("premium.exclusive_counters_title", "Premium Counter Types");
         en.put("premium.exclusive_counters_value", "`uptime`, `server_age`");
         en.put("premium.trial_started_title", "Premium Trial Started");
         en.put("premium.trial_started_desc", "Premium trial enabled for {0} day(s). Expires: {1}");
+        en.put("premium.unknown_subcommand", "Unknown premium subcommand.");
         en.put("purge.deleted", "Deleted {0} messages.");
         en.put("counter.limit_title", "Limit Reached");
         en.put("counter.limit_free", "You have reached the maximum amount of counters for this server. To access more counters, you can upgrade to our premium plan, which allows for up to {0} counters.");
@@ -148,10 +150,12 @@ public final class I18n {
         es.put("premium.counter_limits_value", "Gratis: {0} | Premium: {1}");
         es.put("premium.expires_title", "Expira Premium");
         es.put("premium.expires_never", "Nunca (permanente)");
+        es.put("premium.expires_not_active", "No activo");
         es.put("premium.exclusive_counters_title", "Tipos de Contador Premium");
         es.put("premium.exclusive_counters_value", "`uptime`, `server_age`");
         es.put("premium.trial_started_title", "Prueba Premium Iniciada");
         es.put("premium.trial_started_desc", "Prueba premium activada por {0} dia(s). Expira: {1}");
+        es.put("premium.unknown_subcommand", "Subcomando de premium desconocido.");
         es.put("purge.deleted", "Se eliminaron {0} mensajes.");
         es.put("counter.limit_title", "Limite Alcanzado");
         es.put("counter.limit_free", "Has alcanzado la cantidad maxima de contadores para este servidor. Para tener mas contadores, puedes actualizar al plan premium, que permite hasta {0} contadores.");
