@@ -1,32 +1,29 @@
-package com.bluefoxhost.handlers;
+package com.bluefoxhost.services;
 
 import com.bluefoxhost.models.Counter;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.VoiceChannel;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-public class DatabaseHandler {
-    private static DatabaseHandler INSTANCE;
+public class DatabaseService {
     private final Connection connection;
-    private final HashMap<String, Boolean> bannedGuilds = new HashMap<>();
+    private final Map<String, Boolean> bannedGuilds = new HashMap<>();
 
-    public DatabaseHandler(String url, String username, String password) throws SQLException, ClassNotFoundException {
+    public DatabaseService(String url, String username, String password) throws SQLException, ClassNotFoundException {
         Class.forName("com.mysql.cj.jdbc.Driver");
         this.connection = DriverManager.getConnection(url, username, password);
         System.out.println("Connected to MySQL database");
-    }
-
-    public static DatabaseHandler getInstance() {
-        return INSTANCE;
-    }
-
-    public static void initialize(String url, String username, String password) throws SQLException, ClassNotFoundException {
-        INSTANCE = new DatabaseHandler(url, username, password);
     }
 
     public void createGuildsTable() {
@@ -152,7 +149,7 @@ public class DatabaseHandler {
         return counters;
     }
 
-    public HashMap<String, Boolean> getBannedGuilds() {
+    public Map<String, Boolean> getBannedGuilds() {
         return bannedGuilds;
     }
 
@@ -187,7 +184,6 @@ public class DatabaseHandler {
         }
         return false;
     }
-
 
     public void banGuild(Guild guild) {
         try {
@@ -283,5 +279,4 @@ public class DatabaseHandler {
             e.printStackTrace();
         }
     }
-
 }

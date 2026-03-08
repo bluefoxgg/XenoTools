@@ -1,31 +1,41 @@
-package com.bluefoxhost.handlers;
+package com.bluefoxhost.services;
 
 import com.bluefoxhost.models.Counter;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.VoiceChannel;
 
-import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-public class CounterHandler {
-    private static final DatabaseHandler instance = DatabaseHandler.getInstance();
-    private static final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
-    private static JDA jdaInstance = null;
-    private static List<Counter> counters;
+public class CounterService {
+    private final DatabaseService databaseService;
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    private JDA jda;
 
-    public static void initialize(JDA jda) {
-        jdaInstance = jda;
-        scheduler.scheduleAtFixedRate(CounterHandler::updateCounters, 0, 10, TimeUnit.MINUTES);
+    public CounterService(DatabaseService databaseService) {
+        this.databaseService = databaseService;
     }
 
-    private static void updateCounters() {
+    public void initialize(JDA jdaInstance) {
+        this.jda = jdaInstance;
+        scheduler.scheduleAtFixedRate(this::updateCounters, 0, 10, TimeUnit.MINUTES);
+    }
+
+    public void refreshNow() {
+        updateCounters();
+    }
+
+    private void updateCounters() {
+        if (jda == null) {
+            return;
+        }
         System.out.println("Updating counters");
         try {
-            counters = instance.getCounters();
+            List<Counter> counters = databaseService.getCounters();
             for (Counter counter : counters) {
                 updateCounter(counter);
             }
@@ -34,35 +44,33 @@ public class CounterHandler {
         }
     }
 
-    public static void refreshNow() {
-        updateCounters();
-    }
-
-    public static void updateCounter(Counter counter) throws SQLException {
-        VoiceChannel voiceChannel = jdaInstance.getVoiceChannelById(counter.getChannelId());
+    private void updateCounter(Counter counter) {
+        VoiceChannel voiceChannel = jda.getVoiceChannelById(counter.getChannelId());
         if (voiceChannel == null) {
             System.out.println("Voice channel is invalid, removing it from the database");
-            instance.removeCounter(jdaInstance.getGuildById(counter.getGuildId()), counter.getChannelId());
+            Guild guild = jda.getGuildById(counter.getGuildId());
+            if (guild != null) {
+                databaseService.removeCounter(guild, counter.getChannelId());
+            }
             return;
         }
-        String language = instance.getGuildLanguage(voiceChannel.getGuild());
 
+        String language = databaseService.getGuildLanguage(voiceChannel.getGuild());
         switch (counter.getType()) {
-            case "members": {
+            case "members":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.members") + ": " + voiceChannel.getGuild().getMemberCount()).queue();
                 break;
-            }
-            case "roles": {
+            case "roles":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.roles") + ": " + voiceChannel.getGuild().getRoles().size()).queue();
                 break;
-            }
-            case "channels": {
+            case "channels":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.channels") + ": " + voiceChannel.getGuild().getChannels().size()).queue();
                 break;
-            }
-            case "boosts": {
+            case "boosts":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.boosts") + ": " + voiceChannel.getGuild().getBoostCount()).queue();
-            }
+                break;
+            default:
+                break;
         }
     }
 }

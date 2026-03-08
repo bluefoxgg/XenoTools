@@ -1,5 +1,7 @@
 package com.bluefoxhost;
 
+import com.bluefoxhost.core.AppContext;
+import com.bluefoxhost.core.AppContextHolder;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.commands.admin.Counter;
 import com.bluefoxhost.commands.admin.Premium;
@@ -19,10 +21,10 @@ import com.bluefoxhost.events.GuildLeave;
 import com.bluefoxhost.events.Ready;
 import com.bluefoxhost.events.SlashCommand;
 import com.bluefoxhost.events.VoiceChannelDelete;
-import com.bluefoxhost.handlers.CommandHandler;
-import com.bluefoxhost.handlers.CounterHandler;
-import com.bluefoxhost.handlers.DatabaseHandler;
-import com.bluefoxhost.handlers.StatusHandler;
+import com.bluefoxhost.services.CommandRegistry;
+import com.bluefoxhost.services.CounterService;
+import com.bluefoxhost.services.DatabaseService;
+import com.bluefoxhost.services.PresenceService;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -53,30 +55,25 @@ public class XenoTools {
             new Premium(),
             new Counter()
     };
-    private static final ListenerAdapter[] EVENT_LISTENERS = {
-            new Ready(),
-            new SlashCommand(),
-            new GuildJoin(),
-            new GuildLeave(),
-            new VoiceChannelDelete()
-    };
-
     private XenoTools() {
     }
 
     public static void main(String[] args) throws LoginException, InterruptedException, SQLException, ClassNotFoundException {
         Dotenv dotenv = Dotenv.load();
         String token = requireEnv(dotenv, DISCORD_TOKEN_ENV);
-        initializeDatabase(dotenv);
+        DatabaseService databaseService = initializeDatabase(dotenv);
+        CommandRegistry commandRegistry = new CommandRegistry();
+        PresenceService presenceService = new PresenceService();
+        CounterService counterService = new CounterService(databaseService);
+        AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService));
 
         JDABuilder builder = createBuilder(token);
-
-        CommandHandler.register(COMMANDS);
-        builder.addEventListeners(EVENT_LISTENERS);
+        commandRegistry.register(COMMANDS);
+        builder.addEventListeners(createEventListeners(databaseService, commandRegistry, presenceService));
 
         JDA jda = builder.build().awaitReady();
-        StatusHandler.initialize(jda);
-        CounterHandler.initialize(jda);
+        presenceService.initialize(jda);
+        counterService.initialize(jda);
         upsertCommands(jda, COMMANDS);
     }
 
@@ -88,15 +85,16 @@ public class XenoTools {
         return value;
     }
 
-    private static void initializeDatabase(Dotenv dotenv) throws SQLException, ClassNotFoundException {
-        DatabaseHandler.initialize(
+    private static DatabaseService initializeDatabase(Dotenv dotenv) throws SQLException, ClassNotFoundException {
+        DatabaseService databaseService = new DatabaseService(
                 dotenv.get(MYSQL_URL_ENV),
                 dotenv.get(MYSQL_USERNAME_ENV),
                 dotenv.get(MYSQL_PASSWORD_ENV)
         );
-        DatabaseHandler.getInstance().createGuildsTable();
-        DatabaseHandler.getInstance().createCountersTable();
-        DatabaseHandler.getInstance().cacheBannedGuilds();
+        databaseService.createGuildsTable();
+        databaseService.createCountersTable();
+        databaseService.cacheBannedGuilds();
+        return databaseService;
     }
 
     private static JDABuilder createBuilder(String token) {
@@ -110,5 +108,19 @@ public class XenoTools {
         for (Command command : commands) {
             jda.upsertCommand(command.getCommandData()).queue();
         }
+    }
+
+    private static ListenerAdapter[] createEventListeners(
+            DatabaseService databaseService,
+            CommandRegistry commandRegistry,
+            PresenceService presenceService
+    ) {
+        return new ListenerAdapter[]{
+                new Ready(databaseService, presenceService),
+                new SlashCommand(commandRegistry),
+                new GuildJoin(databaseService, presenceService),
+                new GuildLeave(presenceService),
+                new VoiceChannelDelete(databaseService)
+        };
     }
 }

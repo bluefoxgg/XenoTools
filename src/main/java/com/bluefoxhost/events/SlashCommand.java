@@ -1,32 +1,34 @@
 package com.bluefoxhost.events;
 
-import com.bluefoxhost.handlers.CommandHandler;
+import com.bluefoxhost.services.CommandRegistry;
 import com.bluefoxhost.util.LogHelper;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.io.IOException;
-import java.text.SimpleDateFormat;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Date;
 import java.util.logging.Logger;
 
 public class SlashCommand extends ListenerAdapter {
-    private static Logger logger;
+    private final CommandRegistry commandRegistry;
+    private final Logger logger;
 
-    static {
+    public SlashCommand(CommandRegistry commandRegistry) {
+        this.commandRegistry = commandRegistry;
+        Logger commandLogger = null;
         try {
-            logger = LogHelper.setupLogger("CommandLog", "command.log");
+            commandLogger = LogHelper.setupLogger("CommandLog", "command.log");
         } catch (IOException e) {
             e.printStackTrace();
         }
+        this.logger = commandLogger;
     }
 
     @Override
     public void onSlashCommand(SlashCommandEvent event) {
-        CommandHandler.handle(event);
+        commandRegistry.handle(event);
 
         if (logger == null) {
             System.out.println("Logger is null.");
@@ -43,6 +45,4 @@ public class SlashCommand extends ListenerAdapter {
 
         logger.info(String.format("[%s] [%s] (%s): %s", timestamp, guild, user, command));
     }
-
-
 }

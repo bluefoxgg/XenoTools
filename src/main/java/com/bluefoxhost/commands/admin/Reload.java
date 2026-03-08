@@ -1,9 +1,9 @@
 package com.bluefoxhost.commands.admin;
 
 import com.bluefoxhost.commands.Command;
-import com.bluefoxhost.handlers.CounterHandler;
-import com.bluefoxhost.handlers.DatabaseHandler;
-import com.bluefoxhost.handlers.StatusHandler;
+import com.bluefoxhost.services.CounterService;
+import com.bluefoxhost.services.DatabaseService;
+import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
@@ -38,12 +38,14 @@ public class Reload extends Command {
 
         event.deferReply(true).queue();
         try {
-            DatabaseHandler db = DatabaseHandler.getInstance();
+            DatabaseService db = database();
+            PresenceService presenceService = presence();
+            CounterService counterService = counters();
             db.getBannedGuilds().clear();
             db.cacheBannedGuilds();
 
-            StatusHandler.updateStatus();
-            CounterHandler.refreshNow();
+            presenceService.updateStatus();
+            counterService.refreshNow();
 
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                     .setTitle(tr(event, "reload.title"))

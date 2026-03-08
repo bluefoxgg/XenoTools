@@ -1,6 +1,10 @@
 package com.bluefoxhost.commands;
 
-import com.bluefoxhost.handlers.DatabaseHandler;
+import com.bluefoxhost.core.AppContextHolder;
+import com.bluefoxhost.services.CommandRegistry;
+import com.bluefoxhost.services.CounterService;
+import com.bluefoxhost.services.DatabaseService;
+import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
@@ -29,15 +33,27 @@ public abstract class Command extends ListenerAdapter {
         if (guild == null) {
             return I18n.DEFAULT_LANGUAGE;
         }
-        DatabaseHandler instance = DatabaseHandler.getInstance();
-        if (instance == null) {
-            return I18n.DEFAULT_LANGUAGE;
-        }
-        return instance.getGuildLanguage(guild);
+        return database().getGuildLanguage(guild);
     }
 
     protected String tr(SlashCommandEvent event, String key, Object... args) {
         return I18n.t(language(event), key, args);
+    }
+
+    protected DatabaseService database() {
+        return AppContextHolder.get().databaseService();
+    }
+
+    protected CommandRegistry registry() {
+        return AppContextHolder.get().commandRegistry();
+    }
+
+    protected CounterService counters() {
+        return AppContextHolder.get().counterService();
+    }
+
+    protected PresenceService presence() {
+        return AppContextHolder.get().presenceService();
     }
 
     public abstract void execute(SlashCommandEvent event);

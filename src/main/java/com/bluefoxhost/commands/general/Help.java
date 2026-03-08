@@ -1,7 +1,6 @@
 package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
-import com.bluefoxhost.handlers.CommandHandler;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
@@ -23,7 +22,7 @@ public class Help extends Command {
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "help.title"));
 
-        Map<String, List<String>> commandGroups = CommandHandler.getRegisteredCommands().stream()
+        Map<String, List<String>> commandGroups = registry().registeredCommands().stream()
                 .collect(Collectors.groupingBy(
                         command -> categoryFor(event, command),
                         HashMap::new,

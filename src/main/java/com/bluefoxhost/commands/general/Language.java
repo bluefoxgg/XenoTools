@@ -1,7 +1,7 @@
 package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
-import com.bluefoxhost.handlers.DatabaseHandler;
+import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.Permission;
@@ -39,7 +39,7 @@ public class Language extends Command {
             return;
         }
 
-        DatabaseHandler db = DatabaseHandler.getInstance();
+        DatabaseService db = database();
         List<String> supported = new ArrayList<>(I18n.supportedLanguages());
         Collections.sort(supported);
         String supportedText = String.join(", ", supported);

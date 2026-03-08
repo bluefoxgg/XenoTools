@@ -2,7 +2,7 @@ package com.bluefoxhost.commands.admin;
 
 
 import com.bluefoxhost.commands.Command;
-import com.bluefoxhost.handlers.DatabaseHandler;
+import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
@@ -29,7 +29,7 @@ public class Premium extends Command {
             return;
         }
 
-        DatabaseHandler instance = DatabaseHandler.getInstance();
+        DatabaseService instance = database();
         boolean premium = instance.isGuildPremium(guild);
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()

@@ -1,7 +1,7 @@
 package com.bluefoxhost.commands.admin;
 
 import com.bluefoxhost.commands.Command;
-import com.bluefoxhost.handlers.DatabaseHandler;
+import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
@@ -44,7 +44,7 @@ public class Counter extends Command {
 
     @Override
     public void execute(SlashCommandEvent event) {
-        DatabaseHandler instance = DatabaseHandler.getInstance();
+        DatabaseService instance = database();
         Guild guild = event.getGuild();
         if (guild == null) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
@@ -210,7 +210,7 @@ public class Counter extends Command {
         }
     }
 
-    private void createCounterChannel(SlashCommandEvent event, DatabaseHandler instance, Guild guild, String type) {
+    private void createCounterChannel(SlashCommandEvent event, DatabaseService instance, Guild guild, String type) {
         guild.createVoiceChannel(channelName(event, guild, type)).queue(newVoiceChannel -> {
             try {
                 instance.createCounter(guild, type, newVoiceChannel);
