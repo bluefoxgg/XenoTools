@@ -1,0 +1,122 @@
+package com.bluefoxhost.services.db;
+
+import com.bluefoxhost.models.Counter;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+public class CounterRepository {
+    private static final Logger LOGGER = Logger.getLogger(CounterRepository.class.getName());
+
+    private static final String CREATE_TABLE_SQL =
+            "CREATE TABLE IF NOT EXISTS counters (" +
+                    "id BIGINT AUTO_INCREMENT PRIMARY KEY," +
+                    "guild_id VARCHAR(255) NOT NULL," +
+                    "type VARCHAR(255) NOT NULL," +
+                    "channel_id VARCHAR(255) NOT NULL," +
+                    "FOREIGN KEY (guild_id) REFERENCES guilds(guild_id)" +
+                    ")";
+
+    private static final String INSERT_SQL =
+            "INSERT INTO counters (guild_id, type, channel_id) VALUES (?, ?, ?)";
+    private static final String DELETE_SQL =
+            "DELETE FROM counters WHERE guild_id = ? AND channel_id = ?";
+    private static final String SELECT_BY_CHANNEL_SQL =
+            "SELECT type, channel_id, guild_id FROM counters WHERE channel_id = ?";
+    private static final String SELECT_BY_GUILD_SQL =
+            "SELECT type, channel_id, guild_id FROM counters WHERE guild_id = ?";
+    private static final String SELECT_ALL_SQL =
+            "SELECT type, channel_id, guild_id FROM counters";
+
+    private final Connection connection;
+
+    public CounterRepository(Connection connection) {
+        this.connection = connection;
+    }
+
+    public void createTable() {
+        try (Statement stmt = connection.createStatement()) {
+            stmt.execute(CREATE_TABLE_SQL);
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error creating counters table", e);
+        }
+    }
+
+    public void insert(String guildId, String type, String channelId) {
+        try (PreparedStatement stmt = connection.prepareStatement(INSERT_SQL)) {
+            stmt.setString(1, guildId);
+            stmt.setString(2, type);
+            stmt.setString(3, channelId);
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error creating counter", e);
+        }
+    }
+
+    public void delete(String guildId, String channelId) {
+        try (PreparedStatement stmt = connection.prepareStatement(DELETE_SQL)) {
+            stmt.setString(1, guildId);
+            stmt.setString(2, channelId);
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error removing counter", e);
+        }
+    }
+
+    public Counter findByChannelId(String channelId) {
+        try (PreparedStatement stmt = connection.prepareStatement(SELECT_BY_CHANNEL_SQL)) {
+            stmt.setString(1, channelId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return mapCounter(rs);
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error getting counter", e);
+        }
+        return null;
+    }
+
+    public List<Counter> findByGuildId(String guildId) {
+        List<Counter> counters = new ArrayList<>();
+        try (PreparedStatement stmt = connection.prepareStatement(SELECT_BY_GUILD_SQL)) {
+            stmt.setString(1, guildId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    counters.add(mapCounter(rs));
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error getting counters for guild", e);
+        }
+        return counters;
+    }
+
+    public List<Counter> findAll() {
+        List<Counter> counters = new ArrayList<>();
+        try (PreparedStatement stmt = connection.prepareStatement(SELECT_ALL_SQL);
+             ResultSet rs = stmt.executeQuery()) {
+            while (rs.next()) {
+                counters.add(mapCounter(rs));
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error getting all counters", e);
+        }
+        return counters;
+    }
+
+    private static Counter mapCounter(ResultSet rs) throws SQLException {
+        return new Counter(
+                rs.getString("type"),
+                rs.getString("channel_id"),
+                rs.getString("guild_id")
+        );
+    }
+}
