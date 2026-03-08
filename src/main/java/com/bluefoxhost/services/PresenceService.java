@@ -9,25 +9,35 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class PresenceService {
+    private static final long PRESENCE_UPDATE_SECONDS = 120;
+
+    private final DatabaseService databaseService;
     private final AtomicInteger guildCountChange = new AtomicInteger(0);
+    private final AtomicInteger rotationIndex = new AtomicInteger(0);
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final Object lock = new Object();
     private JDA jda;
 
+    public PresenceService(DatabaseService databaseService) {
+        this.databaseService = databaseService;
+    }
+
     public void initialize(JDA jdaInstance) {
         this.jda = jdaInstance;
-        scheduler.scheduleAtFixedRate(this::updateStatus, 0, 5, TimeUnit.MINUTES);
+        scheduler.scheduleAtFixedRate(this::updateStatus, 0, PRESENCE_UPDATE_SECONDS, TimeUnit.SECONDS);
     }
 
     public void increase() {
         synchronized (lock) {
             guildCountChange.incrementAndGet();
+            updateStatus();
         }
     }
 
     public void decrease() {
         synchronized (lock) {
             guildCountChange.decrementAndGet();
+            updateStatus();
         }
     }
 
@@ -36,11 +46,26 @@ public class PresenceService {
             if (jda == null) {
                 return;
             }
-            if (guildCountChange.get() != 0) {
-                int currentGuildCount = jda.getGuilds().size();
-                jda.getPresence().setActivity(Activity.watching(currentGuildCount + " guilds"));
-                guildCountChange.set(0);
+
+            int guildCount = jda.getGuilds().size();
+            int memberCount = 0;
+            for (net.dv8tion.jda.api.entities.Guild guild : jda.getGuilds()) {
+                memberCount += guild.getMemberCount();
             }
+            int counterCount = databaseService.getCounters().size();
+            String[] statuses = new String[]{
+                    guildCount + " guilds",
+                    counterCount + " counters",
+                    memberCount + " members"
+            };
+
+            int index = rotationIndex.getAndIncrement();
+            if (guildCountChange.getAndSet(0) != 0) {
+                index = 0;
+                rotationIndex.set(1);
+            }
+
+            jda.getPresence().setActivity(Activity.watching(statuses[Math.abs(index) % statuses.length]));
         }
     }
 }

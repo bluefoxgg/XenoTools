@@ -63,7 +63,7 @@ public class XenoTools {
         String token = requireEnv(dotenv, DISCORD_TOKEN_ENV);
         DatabaseService databaseService = initializeDatabase(dotenv);
         CommandRegistry commandRegistry = new CommandRegistry();
-        PresenceService presenceService = new PresenceService();
+        PresenceService presenceService = new PresenceService(databaseService);
         CounterService counterService = new CounterService(databaseService);
         AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService));
 
