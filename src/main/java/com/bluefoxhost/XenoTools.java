@@ -4,6 +4,7 @@ import com.bluefoxhost.core.AppContext;
 import com.bluefoxhost.core.AppContextHolder;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.commands.admin.Counter;
+import com.bluefoxhost.commands.admin.Ownership;
 import com.bluefoxhost.commands.admin.Premium;
 import com.bluefoxhost.commands.admin.Purge;
 import com.bluefoxhost.commands.admin.Reload;
@@ -49,6 +50,7 @@ public class XenoTools {
             new ServerInfo(),
             new Purge(),
             new Reload(),
+            new Ownership(),
             new UserInfo(),
             new Help(),
             new MCServer(),

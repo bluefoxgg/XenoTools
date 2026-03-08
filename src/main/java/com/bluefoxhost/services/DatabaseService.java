@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 public class DatabaseService {
     private final Connection connection;
@@ -31,6 +32,7 @@ public class DatabaseService {
             String sql = "CREATE TABLE IF NOT EXISTS guilds (" +
                     "guild_id VARCHAR(255) NOT NULL PRIMARY KEY," +
                     "premium BOOLEAN DEFAULT FALSE," +
+                    "premium_expires_at BIGINT DEFAULT NULL," +
                     "disabled_commands TEXT," +
                     "banned BOOLEAN DEFAULT FALSE," +
                     "language VARCHAR(10) DEFAULT 'en'" +
@@ -39,6 +41,11 @@ public class DatabaseService {
             stmt.execute(sql);
             try {
                 stmt.execute("ALTER TABLE guilds ADD COLUMN language VARCHAR(10) DEFAULT 'en'");
+            } catch (SQLException ignored) {
+                // Column likely already exists.
+            }
+            try {
+                stmt.execute("ALTER TABLE guilds ADD COLUMN premium_expires_at BIGINT DEFAULT NULL");
             } catch (SQLException ignored) {
                 // Column likely already exists.
             }
@@ -171,15 +178,26 @@ public class DatabaseService {
     }
 
     public boolean isGuildPremium(Guild guild) {
+        return isGuildPremium(guild.getId());
+    }
+
+    public boolean isGuildPremium(String guildId) {
         try {
-            PreparedStatement stmt = connection.prepareStatement("SELECT premium FROM guilds WHERE guild_id = ?");
-            stmt.setString(1, guild.getId());
+            PreparedStatement stmt = connection.prepareStatement("SELECT premium, premium_expires_at FROM guilds WHERE guild_id = ?");
+            stmt.setString(1, guildId);
             ResultSet rs = stmt.executeQuery();
             if (rs.next()) {
-                return rs.getBoolean("premium");
+                boolean premium = rs.getBoolean("premium");
+                long expiresAt = rs.getLong("premium_expires_at");
+                boolean hasExpiry = !rs.wasNull();
+                if (premium && hasExpiry && expiresAt > 0 && expiresAt <= System.currentTimeMillis()) {
+                    setGuildPremium(guildId, false);
+                    return false;
+                }
+                return premium;
             }
         } catch (SQLException e) {
-            System.err.println("Error checking premium status for guild: " + guild.getId());
+            System.err.println("Error checking premium status for guild: " + guildId);
             e.printStackTrace();
         }
         return false;
@@ -247,9 +265,93 @@ public class DatabaseService {
     public enum GuildColumns {
         GUILD_ID,
         PREMIUM,
+        PREMIUM_EXPIRES_AT,
         DISABLED_COMMANDS,
         BANNED,
         LANGUAGE
+    }
+
+    public boolean guildExists(String guildId) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT 1 FROM guilds WHERE guild_id = ?");
+            stmt.setString(1, guildId);
+            ResultSet rs = stmt.executeQuery();
+            return rs.next();
+        } catch (SQLException e) {
+            System.err.println("Error checking if guild exists: " + guildId);
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public void setGuildPremium(Guild guild, boolean premium) {
+        setGuildPremium(guild.getId(), premium);
+    }
+
+    public void setGuildPremium(String guildId, boolean premium) {
+        ensureGuildRow(guildId);
+        try {
+            PreparedStatement stmt = connection.prepareStatement("UPDATE guilds SET premium = ?, premium_expires_at = NULL WHERE guild_id = ?");
+            stmt.setBoolean(1, premium);
+            stmt.setString(2, guildId);
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error updating premium for guild: " + guildId);
+            e.printStackTrace();
+        }
+    }
+
+    public long startPremiumTrial(Guild guild, int days) {
+        return startPremiumTrial(guild.getId(), days);
+    }
+
+    public long startPremiumTrial(String guildId, int days) {
+        long expiresAt = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(days);
+        ensureGuildRow(guildId);
+        try {
+            PreparedStatement stmt = connection.prepareStatement("UPDATE guilds SET premium = TRUE, premium_expires_at = ? WHERE guild_id = ?");
+            stmt.setLong(1, expiresAt);
+            stmt.setString(2, guildId);
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error starting premium trial for guild: " + guildId);
+            e.printStackTrace();
+        }
+        return expiresAt;
+    }
+
+    public Long getPremiumExpiresAt(Guild guild) {
+        return getPremiumExpiresAt(guild.getId());
+    }
+
+    public Long getPremiumExpiresAt(String guildId) {
+        try {
+            PreparedStatement stmt = connection.prepareStatement("SELECT premium_expires_at FROM guilds WHERE guild_id = ?");
+            stmt.setString(1, guildId);
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                long value = rs.getLong("premium_expires_at");
+                if (!rs.wasNull() && value > 0) {
+                    return value;
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Error reading premium expiry for guild: " + guildId);
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    private void ensureGuildRow(String guildId) {
+        if (guildExists(guildId)) {
+            return;
+        }
+        try {
+            addGuild(guildId);
+        } catch (SQLException e) {
+            System.err.println("Error ensuring guild row exists: " + guildId);
+            e.printStackTrace();
+        }
     }
 
     public String getGuildLanguage(Guild guild) {
