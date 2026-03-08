@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 public class Counter extends Command {
 
     private final Dotenv dotenv = Dotenv.load();
-    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime", "bans");
+    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime", "bans", "server_age");
 
     public Counter() {
         super(new CommandData("counter", "Manage the current server's counters")
@@ -36,6 +36,7 @@ public class Counter extends Command {
                                                 .addChoice("boosts", "boosts")
                                                 .addChoice("uptime", "uptime")
                                                 .addChoice("bans", "bans")
+                                                .addChoice("server_age", "server_age")
                                 ),
                         new SubcommandData("list", "List existing counters"),
                         new SubcommandData("backup", "Export counters as JSON"),
@@ -240,6 +241,9 @@ public class Counter extends Command {
         if ("bans".equals(type)) {
             return tr(event, "counter.prefix.bans") + ": " + banCount(guild);
         }
+        if ("server_age".equals(type)) {
+            return tr(event, "counter.prefix.server_age") + ": " + serverAgeDays(guild);
+        }
         return tr(event, "counter.prefix.boosts") + ": " + guild.getBoostCount();
     }
 
@@ -257,5 +261,11 @@ public class Counter extends Command {
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    private static String serverAgeDays(Guild guild) {
+        long ageMillis = System.currentTimeMillis() - guild.getTimeCreated().toInstant().toEpochMilli();
+        long days = TimeUnit.MILLISECONDS.toDays(Math.max(ageMillis, 0));
+        return days + "d";
     }
 }

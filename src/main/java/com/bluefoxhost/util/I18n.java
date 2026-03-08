@@ -61,6 +61,7 @@ public final class I18n {
         en.put("counter.prefix.boosts", "Boosts");
         en.put("counter.prefix.uptime", "Uptime");
         en.put("counter.prefix.bans", "Bans");
+        en.put("counter.prefix.server_age", "Server Age");
         en.put("counter.list_title", "Counters");
         en.put("counter.list_empty", "This server has no configured counters.");
         en.put("counter.list_item", "Type: **{0}** | Channel: {1}");
@@ -138,6 +139,7 @@ public final class I18n {
         es.put("counter.prefix.boosts", "Boosts");
         es.put("counter.prefix.uptime", "Tiempo activo");
         es.put("counter.prefix.bans", "Baneos");
+        es.put("counter.prefix.server_age", "Edad del Servidor");
         es.put("counter.list_title", "Contadores");
         es.put("counter.list_empty", "Este servidor no tiene contadores configurados.");
         es.put("counter.list_item", "Tipo: **{0}** | Canal: {1}");

@@ -76,6 +76,9 @@ public class CounterService {
             case "bans":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.bans") + ": " + banCount(voiceChannel.getGuild())).queue();
                 break;
+            case "server_age":
+                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.server_age") + ": " + serverAgeDays(voiceChannel.getGuild())).queue();
+                break;
             default:
                 break;
         }
@@ -95,5 +98,11 @@ public class CounterService {
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    private static String serverAgeDays(Guild guild) {
+        long ageMillis = System.currentTimeMillis() - guild.getTimeCreated().toInstant().toEpochMilli();
+        long days = TimeUnit.MILLISECONDS.toDays(Math.max(ageMillis, 0));
+        return days + "d";
     }
 }
