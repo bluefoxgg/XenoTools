@@ -14,13 +14,15 @@ import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 public class Counter extends Command {
 
     private final Dotenv dotenv = Dotenv.load();
-    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts");
+    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime");
 
     public Counter() {
         super(new CommandData("counter", "Manage the current server's counters")
@@ -32,6 +34,7 @@ public class Counter extends Command {
                                                 .addChoice("roles", "roles")
                                                 .addChoice("channels", "channels")
                                                 .addChoice("boosts", "boosts")
+                                                .addChoice("uptime", "uptime")
                                 ),
                         new SubcommandData("list", "List existing counters"),
                         new SubcommandData("backup", "Export counters as JSON"),
@@ -230,6 +233,17 @@ public class Counter extends Command {
         if ("channels".equals(type)) {
             return tr(event, "counter.prefix.channels") + ": " + guild.getChannels().size();
         }
+        if ("uptime".equals(type)) {
+            return tr(event, "counter.prefix.uptime") + ": " + formatUptime();
+        }
         return tr(event, "counter.prefix.boosts") + ": " + guild.getBoostCount();
+    }
+
+    private static String formatUptime() {
+        long uptime = ManagementFactory.getRuntimeMXBean().getUptime();
+        long days = TimeUnit.MILLISECONDS.toDays(uptime);
+        long hours = TimeUnit.MILLISECONDS.toHours(uptime) % 24;
+        long minutes = TimeUnit.MILLISECONDS.toMinutes(uptime) % 60;
+        return days + "d " + hours + "h " + minutes + "m";
     }
 }

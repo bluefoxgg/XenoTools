@@ -6,6 +6,7 @@ import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.VoiceChannel;
 
+import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -69,8 +70,19 @@ public class CounterService {
             case "boosts":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.boosts") + ": " + voiceChannel.getGuild().getBoostCount()).queue();
                 break;
+            case "uptime":
+                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.uptime") + ": " + formatUptime()).queue();
+                break;
             default:
                 break;
         }
+    }
+
+    private static String formatUptime() {
+        long uptime = ManagementFactory.getRuntimeMXBean().getUptime();
+        long days = TimeUnit.MILLISECONDS.toDays(uptime);
+        long hours = TimeUnit.MILLISECONDS.toHours(uptime) % 24;
+        long minutes = TimeUnit.MILLISECONDS.toMinutes(uptime) % 60;
+        return days + "d " + hours + "h " + minutes + "m";
     }
 }
