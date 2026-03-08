@@ -73,6 +73,9 @@ public class CounterService {
             case "uptime":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.uptime") + ": " + formatUptime()).queue();
                 break;
+            case "bans":
+                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.bans") + ": " + banCount(voiceChannel.getGuild())).queue();
+                break;
             default:
                 break;
         }
@@ -84,5 +87,13 @@ public class CounterService {
         long hours = TimeUnit.MILLISECONDS.toHours(uptime) % 24;
         long minutes = TimeUnit.MILLISECONDS.toMinutes(uptime) % 60;
         return days + "d " + hours + "h " + minutes + "m";
+    }
+
+    private static int banCount(Guild guild) {
+        try {
+            return guild.retrieveBanList().complete().size();
+        } catch (Exception e) {
+            return 0;
+        }
     }
 }

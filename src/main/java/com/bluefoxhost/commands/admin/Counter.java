@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 public class Counter extends Command {
 
     private final Dotenv dotenv = Dotenv.load();
-    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime");
+    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime", "bans");
 
     public Counter() {
         super(new CommandData("counter", "Manage the current server's counters")
@@ -35,6 +35,7 @@ public class Counter extends Command {
                                                 .addChoice("channels", "channels")
                                                 .addChoice("boosts", "boosts")
                                                 .addChoice("uptime", "uptime")
+                                                .addChoice("bans", "bans")
                                 ),
                         new SubcommandData("list", "List existing counters"),
                         new SubcommandData("backup", "Export counters as JSON"),
@@ -236,6 +237,9 @@ public class Counter extends Command {
         if ("uptime".equals(type)) {
             return tr(event, "counter.prefix.uptime") + ": " + formatUptime();
         }
+        if ("bans".equals(type)) {
+            return tr(event, "counter.prefix.bans") + ": " + banCount(guild);
+        }
         return tr(event, "counter.prefix.boosts") + ": " + guild.getBoostCount();
     }
 
@@ -245,5 +249,13 @@ public class Counter extends Command {
         long hours = TimeUnit.MILLISECONDS.toHours(uptime) % 24;
         long minutes = TimeUnit.MILLISECONDS.toMinutes(uptime) % 60;
         return days + "d " + hours + "h " + minutes + "m";
+    }
+
+    private static int banCount(Guild guild) {
+        try {
+            return guild.retrieveBanList().complete().size();
+        } catch (Exception e) {
+            return 0;
+        }
     }
 }
