@@ -14,6 +14,7 @@ import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.awt.Color;
 import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.List;
@@ -23,6 +24,7 @@ public class Counter extends Command {
 
     private final Dotenv dotenv = Dotenv.load();
     private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime", "bans", "server_age");
+    private static final List<String> PREMIUM_COUNTER_TYPES = Arrays.asList("uptime", "server_age");
 
     public Counter() {
         super(new CommandData("counter", "Manage the current server's counters")
@@ -86,6 +88,14 @@ public class Counter extends Command {
                 String type = event.getOption("type").getAsString();
                 if (!VALID_COUNTER_TYPES.contains(type)) {
                     event.getHook().editOriginal(tr(event, "counter.type_invalid", type)).queue();
+                    return;
+                }
+                if (!instance.isGuildPremium(guild) && PREMIUM_COUNTER_TYPES.contains(type)) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.premium_required", type))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                     return;
                 }
                 createCounterChannel(event, instance, guild, type);
@@ -164,6 +174,7 @@ public class Counter extends Command {
 
                 int created = 0;
                 int skipped = 0;
+                int premiumSkipped = 0;
                 for (int i = 0; i < counterArray.length(); i++) {
                     JSONObject item = counterArray.optJSONObject(i);
                     if (item == null) {
@@ -175,11 +186,15 @@ public class Counter extends Command {
                         skipped++;
                         continue;
                     }
+                    if (!instance.isGuildPremium(guild) && PREMIUM_COUNTER_TYPES.contains(type)) {
+                        premiumSkipped++;
+                        continue;
+                    }
                     createCounterChannel(event, instance, guild, type);
                     created++;
                 }
 
-                event.getHook().editOriginal(tr(event, "counter.import_result", created, skipped)).queue();
+                event.getHook().editOriginal(tr(event, "counter.import_result", created, skipped, premiumSkipped)).queue();
                 break;
             }
             case "clear": {
