@@ -149,6 +149,7 @@ public class Ownership extends Command {
                 .setField(tr(event, "ownership.counter_queue_applied"), String.valueOf(status.getApplied()), true)
                 .setField(tr(event, "ownership.counter_queue_retried"), String.valueOf(status.getRetried()), true)
                 .setField(tr(event, "ownership.counter_queue_dropped"), String.valueOf(status.getDropped()), true)
+                .setField(tr(event, "ownership.counter_queue_cooldown_cache"), String.valueOf(status.getCooldownCacheSize()), true)
                 .setField(tr(event, "ownership.counter_queue_worker"), status.getWorkerId(), false);
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }

@@ -13,8 +13,8 @@ import net.dv8tion.jda.api.requests.ErrorResponse;
 import net.dv8tion.jda.api.requests.Response;
 
 import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -41,6 +41,7 @@ public class CounterService {
     private final double minThrottleFactor;
     private final boolean verboseLogs;
     private final long cacheCleanupIntervalMs;
+    private final int cooldownMaxEntries;
 
     private final String workerId = "counter-worker-" + UUID.randomUUID();
 
@@ -73,6 +74,7 @@ public class CounterService {
         this.minThrottleFactor = parseDouble(dotenv, "COUNTER_QUEUE_MIN_THROTTLE_FACTOR", 0.2d);
         this.verboseLogs = parseBoolean(dotenv, "COUNTER_QUEUE_VERBOSE_LOGS", false);
         this.cacheCleanupIntervalMs = parseLong(dotenv, "COUNTER_QUEUE_CACHE_CLEANUP_MS", TimeUnit.MINUTES.toMillis(5));
+        this.cooldownMaxEntries = parseInt(dotenv, "COUNTER_QUEUE_COOLDOWN_MAX_ENTRIES", 5000);
         this.globalTokens = Math.max(1, globalBurstCapacity);
     }
 
@@ -127,7 +129,8 @@ public class CounterService {
                 metricDropped,
                 retryPressure,
                 globalTokens,
-                workerId
+                workerId,
+                channelCooldownUntil.size()
         );
     }
 
@@ -245,6 +248,9 @@ public class CounterService {
         }
 
         channelCooldownUntil.put(job.getChannelId(), now + channelCooldownMs);
+        if (channelCooldownUntil.size() > cooldownMaxEntries) {
+            cleanupCaches();
+        }
         voiceChannel.getManager().setName(job.getDesiredName()).queue(
                 success -> {
                     databaseService.completeCounterUpdateJob(job.getId());
@@ -352,13 +358,21 @@ public class CounterService {
     private void cleanupCaches() {
         long now = System.currentTimeMillis();
         int before = channelCooldownUntil.size();
-        Iterator<Map.Entry<String, Long>> iterator = channelCooldownUntil.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<String, Long> entry = iterator.next();
+        List<String> staleKeys = new ArrayList<>();
+        for (Map.Entry<String, Long> entry : channelCooldownUntil.entrySet()) {
             Long until = entry.getValue();
             if (until == null || until <= now) {
-                iterator.remove();
+                staleKeys.add(entry.getKey());
             }
+        }
+        for (String key : staleKeys) {
+            channelCooldownUntil.remove(key);
+        }
+        if (channelCooldownUntil.size() > cooldownMaxEntries) {
+            channelCooldownUntil.clear();
+            warn("Cooldown cache exceeded max entries; cache cleared"
+                    + " | before=" + before
+                    + " | max=" + cooldownMaxEntries);
         }
 
         int removed = before - channelCooldownUntil.size();
@@ -533,6 +547,7 @@ public class CounterService {
         private final double retryPressure;
         private final double tokens;
         private final String workerId;
+        private final int cooldownCacheSize;
 
         public QueueStatus(
                 int pending,
@@ -545,7 +560,8 @@ public class CounterService {
                 long dropped,
                 double retryPressure,
                 double tokens,
-                String workerId
+                String workerId,
+                int cooldownCacheSize
         ) {
             this.pending = pending;
             this.processing = processing;
@@ -558,6 +574,7 @@ public class CounterService {
             this.retryPressure = retryPressure;
             this.tokens = tokens;
             this.workerId = workerId;
+            this.cooldownCacheSize = cooldownCacheSize;
         }
 
         public int getPending() {
@@ -602,6 +619,10 @@ public class CounterService {
 
         public String getWorkerId() {
             return workerId;
+        }
+
+        public int getCooldownCacheSize() {
+            return cooldownCacheSize;
         }
     }
 }

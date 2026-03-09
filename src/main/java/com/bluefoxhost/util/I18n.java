@@ -138,6 +138,7 @@ public final class I18n {
         en.put("ownership.counter_queue_applied", "Applied");
         en.put("ownership.counter_queue_retried", "Retried");
         en.put("ownership.counter_queue_dropped", "Dropped");
+        en.put("ownership.counter_queue_cooldown_cache", "Cooldown Cache");
         en.put("ownership.counter_queue_worker", "Worker");
         en.put("ownership.unknown_subcommand", "Unknown ownership subcommand.");
         en.put("reload.title", "Reload");
@@ -299,6 +300,7 @@ public final class I18n {
         es.put("ownership.counter_queue_applied", "Aplicados");
         es.put("ownership.counter_queue_retried", "Reintentados");
         es.put("ownership.counter_queue_dropped", "Descartados");
+        es.put("ownership.counter_queue_cooldown_cache", "Cache de Cooldown");
         es.put("ownership.counter_queue_worker", "Worker");
         es.put("ownership.unknown_subcommand", "Subcomando de ownership desconocido.");
         es.put("reload.title", "Recargar");
