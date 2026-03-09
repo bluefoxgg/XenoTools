@@ -10,7 +10,7 @@ import java.util.List;
 public class CustomEmbedBuilder extends EmbedBuilder {
     public CustomEmbedBuilder() {
         super();
-        setFooter("XenoTools");
+        setFooter(AppInfo.footerText());
         setColor(Color.BLUE);
         super.setTimestamp(new Date().toInstant());
     }

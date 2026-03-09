@@ -1,5 +1,6 @@
 package com.bluefoxhost.services;
 
+import com.bluefoxhost.util.AppInfo;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Activity;
 
@@ -54,9 +55,9 @@ public class PresenceService {
             }
             int counterCount = databaseService.getCounters().size();
             String[] statuses = new String[]{
-                    guildCount + " guilds",
-                    counterCount + " counters",
-                    memberCount + " members"
+                    AppInfo.versionTag() + " | " + guildCount + " guilds",
+                    AppInfo.versionTag() + " | " + counterCount + " counters",
+                    AppInfo.versionTag() + " | " + memberCount + " members"
             };
 
             int index = rotationIndex.getAndIncrement();

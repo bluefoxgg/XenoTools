@@ -1,6 +1,7 @@
 package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
+import com.bluefoxhost.util.AppInfo;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
@@ -24,10 +25,7 @@ public class About extends Command {
         int guildCount = event.getJDA().getGuilds().size();
         long pingMs = event.getJDA().getGatewayPing();
         String javaVersion = System.getProperty("java.version");
-        String botVersion = getClass().getPackage() == null ? null : getClass().getPackage().getImplementationVersion();
-        if (botVersion == null || botVersion.trim().isEmpty()) {
-            botVersion = tr(event, "common.unknown");
-        }
+        String botVersion = AppInfo.versionTag();
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "about.title"))
