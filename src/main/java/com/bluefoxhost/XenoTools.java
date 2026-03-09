@@ -26,6 +26,7 @@ import com.bluefoxhost.events.VoiceChannelDelete;
 import com.bluefoxhost.services.CommandRegistry;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
+import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.PremiumService;
 import io.github.cdimascio.dotenv.Dotenv;
@@ -36,6 +37,8 @@ import net.dv8tion.jda.api.utils.cache.CacheFlag;
 
 import javax.security.auth.login.LoginException;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 
 public class XenoTools {
 
@@ -43,6 +46,8 @@ public class XenoTools {
     private static final String MYSQL_URL_ENV = "MYSQL_URL";
     private static final String MYSQL_USERNAME_ENV = "MYSQL_USERNAME";
     private static final String MYSQL_PASSWORD_ENV = "MYSQL_PASSWORD";
+    private static final String OWNER_USER_ID_ENV = "OWNER_USER_ID";
+    private static final String BOT_OWNER_ID_ENV = "BOT_OWNER_ID";
     private static final Command[] COMMANDS = {
             new Stats(),
             new About(),
@@ -66,6 +71,8 @@ public class XenoTools {
     public static void main(String[] args) throws LoginException, InterruptedException, SQLException, ClassNotFoundException {
         Dotenv dotenv = Dotenv.load();
         String token = requireEnv(dotenv, DISCORD_TOKEN_ENV);
+        OwnerAlertService.initialize(resolveOwnerUserId(dotenv));
+        installGlobalExceptionHandler();
         DatabaseService databaseService = initializeDatabase(dotenv);
         CommandRegistry commandRegistry = new CommandRegistry();
         PresenceService presenceService = new PresenceService(databaseService);
@@ -78,6 +85,7 @@ public class XenoTools {
         builder.addEventListeners(createEventListeners(databaseService, commandRegistry, presenceService));
 
         JDA jda = builder.build().awaitReady();
+        OwnerAlertService.attachJda(jda);
         premiumService.initialize();
         presenceService.initialize(jda);
         counterService.initialize(jda);
@@ -101,9 +109,29 @@ public class XenoTools {
         );
         databaseService.createGuildsTable();
         databaseService.createCountersTable();
+        databaseService.createCounterUpdateQueueTable();
         databaseService.createRemindersTable();
         databaseService.cacheBannedGuilds();
         return databaseService;
+    }
+
+    private static String resolveOwnerUserId(Dotenv dotenv) {
+        String owner = dotenv.get(OWNER_USER_ID_ENV);
+        if (owner == null || owner.trim().isEmpty()) {
+            owner = dotenv.get(BOT_OWNER_ID_ENV, "");
+        }
+        return owner;
+    }
+
+    private static void installGlobalExceptionHandler() {
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override
+            public void uncaughtException(Thread t, Throwable e) {
+                Map<String, String> details = new HashMap<>();
+                details.put("thread", t == null ? "N/A" : t.getName());
+                OwnerAlertService.report("uncaught_exception", e, details);
+            }
+        });
     }
 
     private static JDABuilder createBuilder(String token) {

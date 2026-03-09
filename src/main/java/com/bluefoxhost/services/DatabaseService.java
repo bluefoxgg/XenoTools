@@ -1,8 +1,10 @@
 package com.bluefoxhost.services;
 
 import com.bluefoxhost.models.Counter;
+import com.bluefoxhost.models.CounterUpdateJob;
 import com.bluefoxhost.models.Reminder;
 import com.bluefoxhost.services.db.CounterRepository;
+import com.bluefoxhost.services.db.CounterUpdateQueueRepository;
 import com.bluefoxhost.services.db.GuildRepository;
 import com.bluefoxhost.services.db.ReminderRepository;
 import com.bluefoxhost.util.I18n;
@@ -24,6 +26,7 @@ public class DatabaseService {
     private final Connection connection;
     private final GuildRepository guildRepository;
     private final CounterRepository counterRepository;
+    private final CounterUpdateQueueRepository counterUpdateQueueRepository;
     private final ReminderRepository reminderRepository;
     private final Map<String, Boolean> bannedGuilds = new ConcurrentHashMap<>();
 
@@ -32,6 +35,7 @@ public class DatabaseService {
         this.connection = DriverManager.getConnection(url, username, password);
         this.guildRepository = new GuildRepository(connection);
         this.counterRepository = new CounterRepository(connection);
+        this.counterUpdateQueueRepository = new CounterUpdateQueueRepository(connection);
         this.reminderRepository = new ReminderRepository(connection);
         LOGGER.info("Connected to MySQL database");
     }
@@ -42,6 +46,10 @@ public class DatabaseService {
 
     public void createCountersTable() {
         counterRepository.createTable();
+    }
+
+    public void createCounterUpdateQueueTable() {
+        counterUpdateQueueRepository.createTable();
     }
 
     public void createRemindersTable() {
@@ -113,6 +121,68 @@ public class DatabaseService {
             return;
         }
         counterRepository.deleteGoal(guild.getId(), type);
+    }
+
+    public void enqueueCounterUpdateJob(
+            String channelId,
+            String guildId,
+            String desiredName,
+            int priority,
+            int attempts,
+            long nextAttemptAt
+    ) {
+        if (channelId == null || guildId == null || desiredName == null) {
+            return;
+        }
+        counterUpdateQueueRepository.upsertJob(
+                channelId,
+                guildId,
+                desiredName,
+                priority,
+                attempts,
+                nextAttemptAt,
+                System.currentTimeMillis()
+        );
+    }
+
+    public void removeCounterUpdateJobByChannel(String channelId) {
+        if (channelId == null) {
+            return;
+        }
+        counterUpdateQueueRepository.deleteByChannel(channelId);
+    }
+
+    public java.util.List<CounterUpdateJob> claimCounterUpdateJobs(String workerId, long now, long lockUntil, int limit) {
+        if (workerId == null || limit < 1) {
+            return java.util.Collections.emptyList();
+        }
+        return counterUpdateQueueRepository.claimReadyJobs(workerId, now, lockUntil, limit);
+    }
+
+    public void completeCounterUpdateJob(long jobId) {
+        if (jobId <= 0L) {
+            return;
+        }
+        counterUpdateQueueRepository.markCompleted(jobId);
+    }
+
+    public void requeueCounterUpdateJob(long jobId, int attempts, long nextAttemptAt, String lastError) {
+        if (jobId <= 0L) {
+            return;
+        }
+        counterUpdateQueueRepository.requeue(jobId, attempts, nextAttemptAt, lastError, System.currentTimeMillis());
+    }
+
+    public void pruneStaleCounterUpdateClaims() {
+        counterUpdateQueueRepository.pruneStaleClaims(System.currentTimeMillis());
+    }
+
+    public int pendingCounterUpdateJobCount() {
+        return counterUpdateQueueRepository.pendingCount();
+    }
+
+    public int processingCounterUpdateJobCount() {
+        return counterUpdateQueueRepository.processingCount();
     }
 
     public long createReminder(String userId, String channelId, String message, long triggerAt, String language) {

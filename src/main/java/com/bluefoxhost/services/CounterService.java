@@ -1,99 +1,377 @@
 package com.bluefoxhost.services;
 
 import com.bluefoxhost.models.Counter;
+import com.bluefoxhost.models.CounterUpdateJob;
 import com.bluefoxhost.util.I18n;
+import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.VoiceChannel;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
+import net.dv8tion.jda.api.exceptions.RateLimitedException;
+import net.dv8tion.jda.api.requests.ErrorResponse;
+import net.dv8tion.jda.api.requests.Response;
 
 import java.lang.management.ManagementFactory;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public class CounterService {
     private final DatabaseService databaseService;
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4);
+    private final Map<String, Long> channelCooldownUntil = new ConcurrentHashMap<>();
+    private final Map<String, String> lastDesiredName = new ConcurrentHashMap<>();
+
+    private final long scanIntervalMs;
+    private final long workerTickMs;
+    private final int globalRequestsPerSecond;
+    private final int globalBurstCapacity;
+    private final long channelCooldownMs;
+    private final int maxAttempts;
+    private final long baseRetryMs;
+    private final long maxRetryMs;
+    private final int claimBatchSize;
+    private final long claimTtlMs;
+    private final double minThrottleFactor;
+
+    private final String workerId = "counter-worker-" + UUID.randomUUID();
+
     private JDA jda;
+    private double globalTokens;
+    private long lastRefillAt = System.currentTimeMillis();
+    private volatile double retryPressure = 0.0d;
+
+    // metrics
+    private volatile long metricScanned = 0L;
+    private volatile long metricEnqueued = 0L;
+    private volatile long metricNoop = 0L;
+    private volatile long metricApplied = 0L;
+    private volatile long metricRetried = 0L;
+    private volatile long metricDropped = 0L;
 
     public CounterService(DatabaseService databaseService) {
         this.databaseService = databaseService;
+        Dotenv dotenv = Dotenv.load();
+        this.scanIntervalMs = parseLong(dotenv, "COUNTER_QUEUE_SCAN_MS", TimeUnit.MINUTES.toMillis(15));
+        this.workerTickMs = parseLong(dotenv, "COUNTER_QUEUE_WORKER_TICK_MS", 250L);
+        this.globalRequestsPerSecond = parseInt(dotenv, "COUNTER_QUEUE_GLOBAL_RPS", 45);
+        this.globalBurstCapacity = parseInt(dotenv, "COUNTER_QUEUE_BURST", 45);
+        this.channelCooldownMs = parseLong(dotenv, "COUNTER_QUEUE_CHANNEL_COOLDOWN_MS", 5000L);
+        this.maxAttempts = parseInt(dotenv, "COUNTER_QUEUE_MAX_ATTEMPTS", 8);
+        this.baseRetryMs = parseLong(dotenv, "COUNTER_QUEUE_BASE_RETRY_MS", 2000L);
+        this.maxRetryMs = parseLong(dotenv, "COUNTER_QUEUE_MAX_RETRY_MS", 60000L);
+        this.claimBatchSize = parseInt(dotenv, "COUNTER_QUEUE_CLAIM_BATCH_SIZE", 25);
+        this.claimTtlMs = parseLong(dotenv, "COUNTER_QUEUE_CLAIM_TTL_MS", 30000L);
+        this.minThrottleFactor = parseDouble(dotenv, "COUNTER_QUEUE_MIN_THROTTLE_FACTOR", 0.2d);
+        this.globalTokens = Math.max(1, globalBurstCapacity);
     }
 
     public void initialize(JDA jdaInstance) {
         this.jda = jdaInstance;
-        scheduler.scheduleAtFixedRate(this::updateCounters, 0, 10, TimeUnit.MINUTES);
+        scheduler.scheduleAtFixedRate(new Runnable() {
+            @Override
+            public void run() {
+                scanCounters(true);
+            }
+        }, 0L, scanIntervalMs, TimeUnit.MILLISECONDS);
+        scheduler.scheduleWithFixedDelay(new Runnable() {
+            @Override
+            public void run() {
+                drainQueue();
+            }
+        }, 500L, workerTickMs, TimeUnit.MILLISECONDS);
+        scheduler.scheduleAtFixedRate(new Runnable() {
+            @Override
+            public void run() {
+                pruneStaleClaims();
+            }
+        }, 15L, 15L, TimeUnit.SECONDS);
+        scheduler.scheduleAtFixedRate(new Runnable() {
+            @Override
+            public void run() {
+                logMetrics();
+            }
+        }, 1L, 1L, TimeUnit.MINUTES);
     }
 
     public void refreshNow() {
-        updateCounters();
+        scanCounters(false);
     }
 
-    private void updateCounters() {
+    public QueueStatus queueStatus() {
+        return new QueueStatus(
+                databaseService.pendingCounterUpdateJobCount(),
+                databaseService.processingCounterUpdateJobCount(),
+                metricScanned,
+                metricEnqueued,
+                metricNoop,
+                metricApplied,
+                metricRetried,
+                metricDropped,
+                retryPressure,
+                globalTokens,
+                workerId
+        );
+    }
+
+    private void scanCounters(boolean spreadAcrossWindow) {
         if (jda == null) {
             return;
         }
-        System.out.println("Updating counters");
         try {
             List<Counter> counters = databaseService.getCounters();
+            long now = System.currentTimeMillis();
             for (Counter counter : counters) {
-                updateCounter(counter);
+                metricScanned++;
+                VoiceChannel voiceChannel = jda.getVoiceChannelById(counter.getChannelId());
+                if (voiceChannel == null) {
+                    Guild guild = jda.getGuildById(counter.getGuildId());
+                    if (guild != null) {
+                        databaseService.removeCounter(guild, counter.getChannelId());
+                    }
+                    databaseService.removeCounterUpdateJobByChannel(counter.getChannelId());
+                    continue;
+                }
+
+                String desiredName = desiredName(voiceChannel, counter.getType());
+                if (desiredName == null || desiredName.trim().isEmpty()) {
+                    continue;
+                }
+
+                String channelId = voiceChannel.getId();
+                lastDesiredName.put(channelId, desiredName);
+                if (desiredName.equals(voiceChannel.getName())) {
+                    metricNoop++;
+                    databaseService.removeCounterUpdateJobByChannel(channelId);
+                    continue;
+                }
+
+                long jitter = spreadAcrossWindow ? randomDelayWithinWindow() : 0L;
+                databaseService.enqueueCounterUpdateJob(
+                        channelId,
+                        counter.getGuildId(),
+                        desiredName,
+                        1,
+                        0,
+                        now + jitter
+                );
+                metricEnqueued++;
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            Map<String, String> details = new HashMap<>();
+            details.put("worker_id", workerId);
+            OwnerAlertService.report("counter_scan", e, details);
         }
     }
 
-    private void updateCounter(Counter counter) {
-        VoiceChannel voiceChannel = jda.getVoiceChannelById(counter.getChannelId());
+    private void drainQueue() {
+        if (jda == null) {
+            return;
+        }
+
+        refillGlobalTokens();
+        decayRetryPressure();
+        int maxToClaim = Math.max(1, (int) Math.floor(globalTokens));
+        maxToClaim = Math.min(maxToClaim, claimBatchSize);
+        if (maxToClaim < 1) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        long lockUntil = now + claimTtlMs;
+        List<CounterUpdateJob> jobs = databaseService.claimCounterUpdateJobs(workerId, now, lockUntil, maxToClaim);
+        for (CounterUpdateJob job : jobs) {
+            if (globalTokens < 1.0d) {
+                databaseService.requeueCounterUpdateJob(job.getId(), job.getAttempts(), now + 1000L, "local_backpressure");
+                continue;
+            }
+            globalTokens -= 1.0d;
+            processJob(job);
+        }
+    }
+
+    private void processJob(final CounterUpdateJob job) {
+        long now = System.currentTimeMillis();
+        Long cooldownUntil = channelCooldownUntil.get(job.getChannelId());
+        if (cooldownUntil != null && cooldownUntil > now) {
+            databaseService.requeueCounterUpdateJob(job.getId(), job.getAttempts(), cooldownUntil, "channel_cooldown");
+            return;
+        }
+
+        final VoiceChannel voiceChannel = jda.getVoiceChannelById(job.getChannelId());
         if (voiceChannel == null) {
-            System.out.println("Voice channel is invalid, removing it from the database");
-            Guild guild = jda.getGuildById(counter.getGuildId());
+            Guild guild = jda.getGuildById(job.getGuildId());
             if (guild != null) {
-                databaseService.removeCounter(guild, counter.getChannelId());
+                databaseService.removeCounter(guild, job.getChannelId());
+            }
+            databaseService.completeCounterUpdateJob(job.getId());
+            metricDropped++;
+            return;
+        }
+
+        if (job.getDesiredName().equals(voiceChannel.getName())) {
+            databaseService.completeCounterUpdateJob(job.getId());
+            metricNoop++;
+            return;
+        }
+
+        channelCooldownUntil.put(job.getChannelId(), now + channelCooldownMs);
+        voiceChannel.getManager().setName(job.getDesiredName()).queue(
+                success -> {
+                    databaseService.completeCounterUpdateJob(job.getId());
+                    metricApplied++;
+                },
+                failure -> onRenameFailure(job, failure)
+        );
+    }
+
+    private void onRenameFailure(CounterUpdateJob job, Throwable failure) {
+        FailureDecision decision = classifyFailure(job, failure);
+        if (decision.drop) {
+            databaseService.completeCounterUpdateJob(job.getId());
+            metricDropped++;
+            if (decision.notifyOwner) {
+                Map<String, String> details = new HashMap<>();
+                details.put("worker_id", workerId);
+                details.put("guild_id", job.getGuildId());
+                details.put("channel_id", job.getChannelId());
+                details.put("desired_name", job.getDesiredName());
+                details.put("attempts", String.valueOf(job.getAttempts()));
+                OwnerAlertService.report("counter_update_drop", failure, details);
             }
             return;
         }
 
-        String language = databaseService.getGuildLanguage(voiceChannel.getGuild());
-        switch (counter.getType()) {
-            case "members":
-                voiceChannel.getManager().setName(formatWithGoal(
-                        voiceChannel.getGuild(),
-                        "members",
-                        voiceChannel.getGuild().getMemberCount(),
-                        I18n.t(language, "counter.prefix.members"),
-                        language
-                )).queue();
-                break;
-            case "roles":
-                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.roles") + ": " + voiceChannel.getGuild().getRoles().size()).queue();
-                break;
-            case "channels":
-                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.channels") + ": " + voiceChannel.getGuild().getChannels().size()).queue();
-                break;
-            case "boosts":
-                voiceChannel.getManager().setName(formatWithGoal(
-                        voiceChannel.getGuild(),
-                        "boosts",
-                        voiceChannel.getGuild().getBoostCount(),
-                        I18n.t(language, "counter.prefix.boosts"),
-                        language
-                )).queue();
-                break;
-            case "uptime":
-                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.uptime") + ": " + formatUptime()).queue();
-                break;
-            case "bans":
-                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.bans") + ": " + banCount(voiceChannel.getGuild())).queue();
-                break;
-            case "server_age":
-                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.server_age") + ": " + serverAgeDays(voiceChannel.getGuild())).queue();
-                break;
-            default:
-                break;
+        retryPressure += decision.retryPressureIncrease;
+        metricRetried++;
+        databaseService.requeueCounterUpdateJob(
+                job.getId(),
+                job.getAttempts() + 1,
+                System.currentTimeMillis() + decision.retryDelayMs,
+                trim(failure == null ? "unknown" : failure.toString(), 400)
+        );
+    }
+
+    private FailureDecision classifyFailure(CounterUpdateJob job, Throwable failure) {
+        int attempts = job.getAttempts();
+        if (attempts >= maxAttempts) {
+            return FailureDecision.drop(true);
         }
+
+        if (failure instanceof RateLimitedException) {
+            RateLimitedException rateLimitedException = (RateLimitedException) failure;
+            long retryAfter = Math.max(baseRetryMs, rateLimitedException.getRetryAfter());
+            return FailureDecision.retry(retryAfter, 3.0d);
+        }
+
+        if (failure instanceof ErrorResponseException) {
+            ErrorResponseException e = (ErrorResponseException) failure;
+            ErrorResponse errorResponse = e.getErrorResponse();
+            Response response = e.getResponse();
+
+            if (response != null && response.isRateLimit()) {
+                long retryAfter = response.retryAfter > 0L ? response.retryAfter : baseRetryMs;
+                return FailureDecision.retry(Math.min(maxRetryMs, Math.max(baseRetryMs, retryAfter)), 4.0d);
+            }
+
+            if (errorResponse == ErrorResponse.MISSING_ACCESS
+                    || errorResponse == ErrorResponse.MISSING_PERMISSIONS
+                    || errorResponse == ErrorResponse.UNKNOWN_CHANNEL) {
+                return FailureDecision.drop(true);
+            }
+
+            if (e.isServerError()) {
+                return FailureDecision.retry(backoffDelayMs(attempts), 2.0d);
+            }
+        }
+
+        return FailureDecision.retry(backoffDelayMs(attempts), 1.0d);
+    }
+
+    private long backoffDelayMs(int attempts) {
+        long exponent = 1L << Math.min(attempts, 6);
+        long delay = baseRetryMs * exponent;
+        return Math.min(maxRetryMs, Math.max(baseRetryMs, delay));
+    }
+
+    private void pruneStaleClaims() {
+        try {
+            databaseService.pruneStaleCounterUpdateClaims();
+        } catch (Exception e) {
+            Map<String, String> details = new HashMap<>();
+            details.put("worker_id", workerId);
+            OwnerAlertService.report("counter_prune_claims", e, details);
+        }
+    }
+
+    private void logMetrics() {
+        int pending = databaseService.pendingCounterUpdateJobCount();
+        int processing = databaseService.processingCounterUpdateJobCount();
+        System.out.println(
+                "CounterQueue metrics: scanned=" + metricScanned
+                        + " enqueued=" + metricEnqueued
+                        + " noop=" + metricNoop
+                        + " applied=" + metricApplied
+                        + " retried=" + metricRetried
+                        + " dropped=" + metricDropped
+                        + " pending=" + pending
+                        + " processing=" + processing
+                        + " retryPressure=" + String.format("%.2f", retryPressure)
+        );
+    }
+
+    private void refillGlobalTokens() {
+        long now = System.currentTimeMillis();
+        long elapsedMs = now - lastRefillAt;
+        if (elapsedMs <= 0L) {
+            return;
+        }
+        double adaptiveFactor = Math.max(minThrottleFactor, 1.0d / (1.0d + (retryPressure / 20.0d)));
+        double refill = globalRequestsPerSecond * (elapsedMs / 1000.0d) * adaptiveFactor;
+        globalTokens = Math.min(globalBurstCapacity, globalTokens + refill);
+        lastRefillAt = now;
+    }
+
+    private void decayRetryPressure() {
+        retryPressure = Math.max(0.0d, retryPressure * 0.95d);
+    }
+
+    private long randomDelayWithinWindow() {
+        return (long) (Math.random() * scanIntervalMs);
+    }
+
+    private String desiredName(VoiceChannel voiceChannel, String type) {
+        Guild guild = voiceChannel.getGuild();
+        String language = databaseService.getGuildLanguage(guild);
+
+        if ("members".equals(type)) {
+            return formatWithGoal(guild, "members", guild.getMemberCount(), I18n.t(language, "counter.prefix.members"), language);
+        }
+        if ("roles".equals(type)) {
+            return I18n.t(language, "counter.prefix.roles") + ": " + guild.getRoles().size();
+        }
+        if ("channels".equals(type)) {
+            return I18n.t(language, "counter.prefix.channels") + ": " + guild.getChannels().size();
+        }
+        if ("boosts".equals(type)) {
+            return formatWithGoal(guild, "boosts", guild.getBoostCount(), I18n.t(language, "counter.prefix.boosts"), language);
+        }
+        if ("uptime".equals(type)) {
+            return I18n.t(language, "counter.prefix.uptime") + ": " + formatUptime();
+        }
+        if ("bans".equals(type)) {
+            return I18n.t(language, "counter.prefix.bans") + ": " + banCount(guild);
+        }
+        if ("server_age".equals(type)) {
+            return I18n.t(language, "counter.prefix.server_age") + ": " + serverAgeDays(guild);
+        }
+        return null;
     }
 
     private String formatWithGoal(Guild guild, String type, int current, String label, String language) {
@@ -128,5 +406,145 @@ public class CounterService {
         long ageMillis = System.currentTimeMillis() - guild.getTimeCreated().toInstant().toEpochMilli();
         long days = TimeUnit.MILLISECONDS.toDays(Math.max(ageMillis, 0));
         return days + "d";
+    }
+
+    private static int parseInt(Dotenv dotenv, String key, int defaultValue) {
+        try {
+            return Integer.parseInt(dotenv.get(key, String.valueOf(defaultValue)));
+        } catch (Exception ignored) {
+            return defaultValue;
+        }
+    }
+
+    private static long parseLong(Dotenv dotenv, String key, long defaultValue) {
+        try {
+            return Long.parseLong(dotenv.get(key, String.valueOf(defaultValue)));
+        } catch (Exception ignored) {
+            return defaultValue;
+        }
+    }
+
+    private static double parseDouble(Dotenv dotenv, String key, double defaultValue) {
+        try {
+            return Double.parseDouble(dotenv.get(key, String.valueOf(defaultValue)));
+        } catch (Exception ignored) {
+            return defaultValue;
+        }
+    }
+
+    private static String trim(String value, int max) {
+        if (value == null) {
+            return "";
+        }
+        if (value.length() <= max) {
+            return value;
+        }
+        return value.substring(0, Math.max(0, max - 3)) + "...";
+    }
+
+    private static final class FailureDecision {
+        private final boolean drop;
+        private final boolean notifyOwner;
+        private final long retryDelayMs;
+        private final double retryPressureIncrease;
+
+        private FailureDecision(boolean drop, boolean notifyOwner, long retryDelayMs, double retryPressureIncrease) {
+            this.drop = drop;
+            this.notifyOwner = notifyOwner;
+            this.retryDelayMs = retryDelayMs;
+            this.retryPressureIncrease = retryPressureIncrease;
+        }
+
+        private static FailureDecision drop(boolean notifyOwner) {
+            return new FailureDecision(true, notifyOwner, 0L, 0.0d);
+        }
+
+        private static FailureDecision retry(long retryDelayMs, double retryPressureIncrease) {
+            return new FailureDecision(false, false, retryDelayMs, retryPressureIncrease);
+        }
+    }
+
+    public static final class QueueStatus {
+        private final int pending;
+        private final int processing;
+        private final long scanned;
+        private final long enqueued;
+        private final long noop;
+        private final long applied;
+        private final long retried;
+        private final long dropped;
+        private final double retryPressure;
+        private final double tokens;
+        private final String workerId;
+
+        public QueueStatus(
+                int pending,
+                int processing,
+                long scanned,
+                long enqueued,
+                long noop,
+                long applied,
+                long retried,
+                long dropped,
+                double retryPressure,
+                double tokens,
+                String workerId
+        ) {
+            this.pending = pending;
+            this.processing = processing;
+            this.scanned = scanned;
+            this.enqueued = enqueued;
+            this.noop = noop;
+            this.applied = applied;
+            this.retried = retried;
+            this.dropped = dropped;
+            this.retryPressure = retryPressure;
+            this.tokens = tokens;
+            this.workerId = workerId;
+        }
+
+        public int getPending() {
+            return pending;
+        }
+
+        public int getProcessing() {
+            return processing;
+        }
+
+        public long getScanned() {
+            return scanned;
+        }
+
+        public long getEnqueued() {
+            return enqueued;
+        }
+
+        public long getNoop() {
+            return noop;
+        }
+
+        public long getApplied() {
+            return applied;
+        }
+
+        public long getRetried() {
+            return retried;
+        }
+
+        public long getDropped() {
+            return dropped;
+        }
+
+        public double getRetryPressure() {
+            return retryPressure;
+        }
+
+        public double getTokens() {
+            return tokens;
+        }
+
+        public String getWorkerId() {
+            return workerId;
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.bluefoxhost.commands.admin;
 
 import com.bluefoxhost.commands.Command;
+import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
@@ -42,6 +43,7 @@ public class Ownership extends Command {
                                                 .addChoice("counters", "counters")
                                                 .addChoice("boosts", "boosts")
                                 ),
+                        new SubcommandData("counter_queue_status", "Show counter queue worker status"),
                         new SubcommandData("ban_guild", "Block a guild from using the bot")
                                 .addOptions(new OptionData(OptionType.STRING, "guild_id", "Guild ID", true)),
                         new SubcommandData("unban_guild", "Remove a guild ban")
@@ -120,11 +122,34 @@ public class Ownership extends Command {
             handleGuildList(event, db);
             return;
         }
+        if ("counter_queue_status".equals(subcommand)) {
+            handleCounterQueueStatus(event);
+            return;
+        }
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "common.error"))
                 .setDescription(tr(event, "ownership.unknown_subcommand"))
                 .setColor(Color.RED);
+        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+    }
+
+    private void handleCounterQueueStatus(SlashCommandEvent event) {
+        CounterService.QueueStatus status = counters().queueStatus();
+
+        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                .setTitle(tr(event, "ownership.counter_queue_title"))
+                .setField(tr(event, "ownership.counter_queue_pending"), String.valueOf(status.getPending()), true)
+                .setField(tr(event, "ownership.counter_queue_processing"), String.valueOf(status.getProcessing()), true)
+                .setField(tr(event, "ownership.counter_queue_tokens"), String.format("%.2f", status.getTokens()), true)
+                .setField(tr(event, "ownership.counter_queue_retry_pressure"), String.format("%.2f", status.getRetryPressure()), true)
+                .setField(tr(event, "ownership.counter_queue_scanned"), String.valueOf(status.getScanned()), true)
+                .setField(tr(event, "ownership.counter_queue_enqueued"), String.valueOf(status.getEnqueued()), true)
+                .setField(tr(event, "ownership.counter_queue_noop"), String.valueOf(status.getNoop()), true)
+                .setField(tr(event, "ownership.counter_queue_applied"), String.valueOf(status.getApplied()), true)
+                .setField(tr(event, "ownership.counter_queue_retried"), String.valueOf(status.getRetried()), true)
+                .setField(tr(event, "ownership.counter_queue_dropped"), String.valueOf(status.getDropped()), true)
+                .setField(tr(event, "ownership.counter_queue_worker"), status.getWorkerId(), false);
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 

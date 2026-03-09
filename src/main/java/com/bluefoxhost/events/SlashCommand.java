@@ -1,6 +1,8 @@
 package com.bluefoxhost.events;
 
 import com.bluefoxhost.services.CommandRegistry;
+import com.bluefoxhost.services.OwnerAlertService;
+import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.LogHelper;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
@@ -28,7 +30,30 @@ public class SlashCommand extends ListenerAdapter {
 
     @Override
     public void onSlashCommand(SlashCommandEvent event) {
-        commandRegistry.handle(event);
+        try {
+            commandRegistry.handle(event);
+        } catch (Exception e) {
+            OwnerAlertService.reportSlashError(event, e);
+            try {
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle("Error")
+                        .setDescription("An unexpected error occurred while running this command.");
+                if (event.isAcknowledged()) {
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue(
+                            success -> {},
+                            failure -> {}
+                    );
+                } else {
+                    event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue(
+                            success -> {},
+                            failure -> {}
+                    );
+                }
+            } catch (Exception ignored) {
+                // best effort
+            }
+            return;
+        }
 
         if (logger == null) {
             System.out.println("Logger is null.");
