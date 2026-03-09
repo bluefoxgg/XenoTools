@@ -20,13 +20,22 @@ public class Purge extends Command {
 
     @Override
     public void execute(SlashCommandEvent event) {
+        if (event.getGuild() == null || event.getMember() == null) {
+            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.guild_only"))
+                    .setColor(Color.RED);
+            event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
+            return;
+        }
+
         Member member = event.getMember();
         int amount = (int) event.getOption("amount").getAsLong();
 
         if (!event.getGuild().getSelfMember().hasPermission(event.getTextChannel(), Permission.MESSAGE_MANAGE)) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle("Error")
-                    .setDescription("I need the 'Manage Messages' permission in this channel to delete messages.")
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.bot_manage_messages"))
                     .setColor(Color.RED);
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
@@ -34,17 +43,8 @@ public class Purge extends Command {
 
         if (!member.hasPermission(Permission.ADMINISTRATOR)) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle("Error")
-                    .setDescription("You must have Administrator permissions to use this command.")
-                    .setColor(Color.RED);
-            event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
-            return;
-        }
-
-        if (member == null) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle("Error")
-                    .setDescription("This command can only be used in a server.")
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.no_permission_admin"))
                     .setColor(Color.RED);
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
@@ -52,8 +52,8 @@ public class Purge extends Command {
 
         if (amount < 1 || amount > 100) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle("Error")
-                    .setDescription("Amount must be between 1 and 100.")
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.amount_range"))
                     .setColor(Color.RED);
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
@@ -62,8 +62,8 @@ public class Purge extends Command {
         event.getChannel().getHistory().retrievePast(amount).queue(messages -> {
             event.getChannel().purgeMessages(messages);
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle("Success")
-                    .setDescription("Deleted " + amount + " messages.");
+                    .setTitle(tr(event, "common.success"))
+                    .setDescription(tr(event, "purge.deleted", amount));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
         });
     }

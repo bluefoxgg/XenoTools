@@ -28,14 +28,15 @@ public class UserInfo extends Command {
         }
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle("User Information")
-                .setDescription(
-                        "**ID**: " + user.getId() + "\n" +
-                                "**Name**: " + user.getAsTag() + "\n" +
-                                "**Creation**: " + user.getTimeCreated().format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME) + "\n" +
-                                "**Bot**: " + (user.isBot() ? "yes" : "no")
-
-                )
+                .setTitle(tr(event, "user_info.title"))
+                .setDescription(tr(
+                        event,
+                        "user_info.desc",
+                        user.getId(),
+                        user.getAsTag(),
+                        user.getTimeCreated().format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME),
+                        user.isBot() ? tr(event, "user_info.yes") : tr(event, "user_info.no")
+                ))
                 .setThumbnail(user.getEffectiveAvatarUrl());
 
         event.replyEmbeds(embedBuilder.build()).queue();

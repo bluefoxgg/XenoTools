@@ -23,29 +23,33 @@ public class ServerInfo extends Command {
 
         if (guild == null) {
             CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle("Error")
-                    .setDescription("This command can only be used in a server.")
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.guild_only"))
                     .setColor(Color.RED);
             event.replyEmbeds(errorEmbed.build()).queue();
             return;
         }
 
         Member owner = guild.retrieveOwner().complete();
-        String guildOwner = (owner != null) ? owner.getUser().getAsTag() : "Unknown";
+        String guildOwner = (owner != null) ? owner.getUser().getAsTag() : tr(event, "common.unknown");
         Role boostRole = guild.getBoostRole();
+        String description = guild.getDescription() != null ? guild.getDescription() : tr(event, "common.none");
+        String boostRoleText = boostRole != null ? boostRole.getAsMention() : tr(event, "common.none");
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle("Server Information")
-                .setDescription(
-                        "**ID**: " + guild.getId() + "\n" +
-                                "**Name**: " + guild.getName() + "\n" +
-                                "**Description**: " + ((guild.getDescription() != null) ? guild.getDescription() : "None") + "\n" +
-                                "**Owner**: " + guildOwner + "\n" +
-                                "**Members**: " + guild.getMemberCount() + "\n" +
-                                "**Boosts**: " + guild.getBoostCount() + "\n" +
-                                "**Boost Role**: " + ((boostRole != null) ? boostRole.getAsMention() : "None") + "\n" +
-                                "**Creation**: " + guild.getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME) + "\n"
-                )
+                .setTitle(tr(event, "server_info.title"))
+                .setDescription(tr(
+                        event,
+                        "server_info.desc",
+                        guild.getId(),
+                        guild.getName(),
+                        description,
+                        guildOwner,
+                        guild.getMemberCount(),
+                        guild.getBoostCount(),
+                        boostRoleText,
+                        guild.getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME)
+                ))
                 .setThumbnail(guild.getIconUrl());
 
         event.replyEmbeds(embedBuilder.build()).queue();

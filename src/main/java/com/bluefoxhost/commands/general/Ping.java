@@ -7,17 +7,19 @@ import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 
 public class Ping extends Command {
 
+    private static final String COMMAND_NAME = "ping";
+    private static final String COMMAND_DESCRIPTION = "Checks the bot's latency";
     public Ping() {
-        super(new CommandData("ping", "Checks the bot's latency"));
+        super(new CommandData(COMMAND_NAME, COMMAND_DESCRIPTION));
     }
 
     @Override
     public void execute(SlashCommandEvent event) {
-        long latency = event.getJDA().getGatewayPing();
+        long latencyMs = event.getJDA().getGatewayPing();
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle("Latency")
-                .setDescription(latency + "ms");
+                .setTitle(tr(event, "ping.title"))
+                .setDescription(tr(event, "ping.value", latencyMs));
 
         event.replyEmbeds(embedBuilder.build()).queue();
     }

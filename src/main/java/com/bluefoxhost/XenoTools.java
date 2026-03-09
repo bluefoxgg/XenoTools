@@ -1,72 +1,170 @@
 package com.bluefoxhost;
 
+import com.bluefoxhost.core.AppContext;
+import com.bluefoxhost.core.AppContextHolder;
+import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.commands.admin.Counter;
+import com.bluefoxhost.commands.admin.Ownership;
 import com.bluefoxhost.commands.admin.Premium;
 import com.bluefoxhost.commands.admin.Purge;
-import com.bluefoxhost.commands.general.*;
-import com.bluefoxhost.events.*;
-import com.bluefoxhost.handlers.CommandHandler;
-import com.bluefoxhost.handlers.CounterHandler;
-import com.bluefoxhost.handlers.StatusHandler;
-import com.bluefoxhost.handlers.DatabaseHandler;
+import com.bluefoxhost.commands.admin.Reload;
+import com.bluefoxhost.commands.general.About;
+import com.bluefoxhost.commands.general.Help;
+import com.bluefoxhost.commands.general.IPLookup;
+import com.bluefoxhost.commands.general.Language;
+import com.bluefoxhost.commands.general.MCServer;
+import com.bluefoxhost.commands.general.Ping;
+import com.bluefoxhost.commands.general.Remind;
+import com.bluefoxhost.commands.general.ServerInfo;
+import com.bluefoxhost.commands.general.Stats;
+import com.bluefoxhost.commands.general.UserInfo;
+import com.bluefoxhost.events.GuildJoin;
+import com.bluefoxhost.events.GuildLeave;
+import com.bluefoxhost.events.Ready;
+import com.bluefoxhost.events.SlashCommand;
+import com.bluefoxhost.events.VoiceChannelDelete;
+import com.bluefoxhost.services.CommandRegistry;
+import com.bluefoxhost.services.CounterService;
+import com.bluefoxhost.services.DatabaseService;
+import com.bluefoxhost.services.OwnerAlertService;
+import com.bluefoxhost.services.PresenceService;
+import com.bluefoxhost.services.PremiumService;
 import io.github.cdimascio.dotenv.Dotenv;
-import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.utils.cache.CacheFlag;
 
 import javax.security.auth.login.LoginException;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 
 public class XenoTools {
+
+    private static final String DISCORD_TOKEN_ENV = "DISCORD_TOKEN";
+    private static final String MYSQL_URL_ENV = "MYSQL_URL";
+    private static final String MYSQL_USERNAME_ENV = "MYSQL_USERNAME";
+    private static final String MYSQL_PASSWORD_ENV = "MYSQL_PASSWORD";
+    private static final String OWNER_USER_ID_ENV = "OWNER_USER_ID";
+    private static final String BOT_OWNER_ID_ENV = "BOT_OWNER_ID";
+    private static final Command[] COMMANDS = {
+            new Stats(),
+            new About(),
+            new IPLookup(),
+            new Language(),
+            new Ping(),
+            new ServerInfo(),
+            new Purge(),
+            new Reload(),
+            new Ownership(),
+            new UserInfo(),
+            new Help(),
+            new MCServer(),
+            new Remind(),
+            new Premium(),
+            new Counter()
+    };
+    private XenoTools() {
+    }
+
     public static void main(String[] args) throws LoginException, InterruptedException, SQLException, ClassNotFoundException {
         Dotenv dotenv = Dotenv.load();
-        String token = dotenv.get("DISCORD_TOKEN");
-        if (token == null) throw new RuntimeException("Missing DISCORD_TOKEN environment variable");
+        System.out.println("[Startup] Booting XenoTools...");
+        String token = requireEnv(dotenv, DISCORD_TOKEN_ENV);
+        OwnerAlertService.initialize(resolveOwnerUserId(dotenv));
+        installGlobalExceptionHandler();
+        DatabaseService databaseService = initializeDatabase(dotenv);
+        CommandRegistry commandRegistry = new CommandRegistry();
+        PresenceService presenceService = new PresenceService(databaseService);
+        CounterService counterService = new CounterService(databaseService);
+        PremiumService premiumService = new PremiumService(databaseService);
+        AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService));
 
-        // Initialize MySQL connection
-        DatabaseHandler.initialize(
-                dotenv.get("MYSQL_URL"),
-                dotenv.get("MYSQL_USERNAME"),
-                dotenv.get("MYSQL_PASSWORD")
+        JDABuilder builder = createBuilder(token);
+        commandRegistry.register(COMMANDS);
+        builder.addEventListeners(createEventListeners(databaseService, commandRegistry, presenceService));
+
+        JDA jda = builder.build().awaitReady();
+        OwnerAlertService.attachJda(jda);
+        System.out.println("[Startup] Discord connected as " + jda.getSelfUser().getAsTag() + " (" + jda.getSelfUser().getId() + ")");
+        System.out.println("[Startup] Guilds loaded: " + jda.getGuilds().size());
+        premiumService.initialize();
+        presenceService.initialize(jda);
+        counterService.initialize(jda);
+        Remind.initializeScheduler(jda, databaseService);
+        upsertCommands(jda, COMMANDS);
+        System.out.println("[Startup] Commands upserted: " + COMMANDS.length);
+        System.out.println("[Startup] Services initialized successfully");
+    }
+
+    private static String requireEnv(Dotenv dotenv, String key) {
+        String value = dotenv.get(key);
+        if (value == null || value.trim().isEmpty()) {
+            throw new RuntimeException("Missing " + key + " environment variable");
+        }
+        return value;
+    }
+
+    private static DatabaseService initializeDatabase(Dotenv dotenv) throws SQLException, ClassNotFoundException {
+        System.out.println("[Startup] Connecting to database...");
+        DatabaseService databaseService = new DatabaseService(
+                dotenv.get(MYSQL_URL_ENV),
+                dotenv.get(MYSQL_USERNAME_ENV),
+                dotenv.get(MYSQL_PASSWORD_ENV)
         );
+        databaseService.createGuildsTable();
+        databaseService.createCountersTable();
+        databaseService.createCounterUpdateQueueTable();
+        databaseService.createRemindersTable();
+        databaseService.cacheBannedGuilds();
+        System.out.println("[Startup] Database tables ensured and caches loaded");
+        return databaseService;
+    }
 
-        // Create tables
-        DatabaseHandler.getInstance().createGuildsTable();
-        DatabaseHandler.getInstance().createCountersTable();
+    private static String resolveOwnerUserId(Dotenv dotenv) {
+        String owner = dotenv.get(OWNER_USER_ID_ENV);
+        if (owner == null || owner.trim().isEmpty()) {
+            owner = dotenv.get(BOT_OWNER_ID_ENV, "");
+        }
+        return owner;
+    }
 
-        // Cache banned guilds
-        DatabaseHandler.getInstance().cacheBannedGuilds();
+    private static void installGlobalExceptionHandler() {
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override
+            public void uncaughtException(Thread t, Throwable e) {
+                Map<String, String> details = new HashMap<>();
+                details.put("thread", t == null ? "N/A" : t.getName());
+                OwnerAlertService.report("uncaught_exception", e, details);
+            }
+        });
+    }
 
+    private static JDABuilder createBuilder(String token) {
         JDABuilder builder = JDABuilder.createDefault(token);
         builder.disableCache(CacheFlag.MEMBER_OVERRIDES, CacheFlag.VOICE_STATE);
         builder.setBulkDeleteSplittingEnabled(false);
+        return builder;
+    }
 
-        // Register commands
-        CommandHandler.register(new Stats(), new IPLookup(), new Ping(), new ServerInfo(), new Purge(), new UserInfo(), new Help(), new MCServer(), new Premium(), new Counter());
+    private static void upsertCommands(JDA jda, Command[] commands) {
+        for (Command command : commands) {
+            jda.upsertCommand(command.getCommandData()).queue();
+        }
+    }
 
-        // Register events
-        builder.addEventListeners(new Ready(), new SlashCommand(), new GuildJoin(), new GuildLeave(), new VoiceChannelDelete());
-
-        // Build JDA instance
-        JDA jda = builder.build().awaitReady();
-
-        // Initialize status handler
-        StatusHandler.initialize(jda);
-
-        // Initialize counter handler
-        CounterHandler.initialize(jda);
-
-        // Update list of slash commands
-        jda.upsertCommand(new IPLookup().getCommandData()).queue();
-        jda.upsertCommand(new Stats().getCommandData()).queue();
-        jda.upsertCommand(new Ping().getCommandData()).queue();
-        jda.upsertCommand(new ServerInfo().getCommandData()).queue();
-        jda.upsertCommand(new Purge().getCommandData()).queue();
-        jda.upsertCommand(new UserInfo().getCommandData()).queue();
-        jda.upsertCommand(new Help().getCommandData()).queue();
-        jda.upsertCommand(new MCServer().getCommandData()).queue();
-        jda.upsertCommand(new Premium().getCommandData()).queue();
-        jda.upsertCommand(new Counter().getCommandData()).queue();
-
+    private static ListenerAdapter[] createEventListeners(
+            DatabaseService databaseService,
+            CommandRegistry commandRegistry,
+            PresenceService presenceService
+    ) {
+        return new ListenerAdapter[]{
+                new Ready(databaseService, presenceService),
+                new SlashCommand(commandRegistry),
+                new GuildJoin(databaseService, presenceService),
+                new GuildLeave(presenceService),
+                new VoiceChannelDelete(databaseService)
+        };
     }
 }

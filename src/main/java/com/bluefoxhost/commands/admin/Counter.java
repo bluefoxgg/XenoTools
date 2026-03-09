@@ -1,19 +1,32 @@
 package com.bluefoxhost.commands.admin;
 
 import com.bluefoxhost.commands.Command;
-import com.bluefoxhost.handlers.DatabaseHandler;
+import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.VoiceChannel;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandGroupData;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.awt.Color;
+import java.lang.management.ManagementFactory;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 public class Counter extends Command {
 
-    Dotenv dotenv = Dotenv.load();
+    private final Dotenv dotenv = Dotenv.load();
+    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime", "bans", "server_age");
+    private static final List<String> PREMIUM_COUNTER_TYPES = Arrays.asList("uptime", "server_age");
+    private static final List<String> GOAL_TYPES = Arrays.asList("members", "boosts");
 
     public Counter() {
         super(new CommandData("counter", "Manage the current server's counters")
@@ -25,6 +38,33 @@ public class Counter extends Command {
                                                 .addChoice("roles", "roles")
                                                 .addChoice("channels", "channels")
                                                 .addChoice("boosts", "boosts")
+                                                .addChoice("uptime", "uptime")
+                                                .addChoice("bans", "bans")
+                                                .addChoice("server_age", "server_age")
+                                ),
+                        new SubcommandData("list", "List existing counters"),
+                        new SubcommandData("backup", "Export counters as JSON"),
+                        new SubcommandData("clear", "Remove all counters for this server"),
+                        new SubcommandData("import", "Import counters from JSON")
+                                .addOptions(new OptionData(OptionType.STRING, "data", "Backup JSON data", true))
+                )
+                .addSubcommandGroups(
+                        new SubcommandGroupData("goal", "Manage counter goals")
+                                .addSubcommands(
+                                        new SubcommandData("set", "Set counter goal")
+                                                .addOptions(
+                                                        new OptionData(OptionType.STRING, "type", "Counter type", true)
+                                                                .addChoice("members", "members")
+                                                                .addChoice("boosts", "boosts"),
+                                                        new OptionData(OptionType.INTEGER, "target", "Goal target", true)
+                                                ),
+                                        new SubcommandData("clear", "Clear counter goal")
+                                                .addOptions(
+                                                        new OptionData(OptionType.STRING, "type", "Counter type", true)
+                                                                .addChoice("members", "members")
+                                                                .addChoice("boosts", "boosts")
+                                                ),
+                                        new SubcommandData("list", "List counter goals")
                                 )
                 )
         );
@@ -32,85 +72,363 @@ public class Counter extends Command {
 
     @Override
     public void execute(SlashCommandEvent event) {
-        DatabaseHandler instance = DatabaseHandler.getInstance();
+        DatabaseService instance = database();
         Guild guild = event.getGuild();
+        if (guild == null) {
+            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.guild_only"));
+            event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
+            return;
+        }
 
         event.deferReply().queue();
 
-        // Check limits
-        if (instance.isGuildPremium(event.getGuild())) {
-            if (instance.getCounters(guild).size() >= Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)))) {
-                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle("Limit Reached")
-                        .setDescription("You have reached the maximum amount of counters for this server.");
-                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-                return;
-            }
-        } else {
-            if (instance.getCounters(guild).size() >= Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)))) {
-                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle("Limit Reached")
-                        .setDescription("You have reached the maximum amount of counters for this server. To access more counters, you can upgrade to our premium plan, which allows for up to 6 counters.");
-                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-                return;
-            }
+        String subcommandGroup = event.getSubcommandGroup();
+        String subcommand = event.getSubcommandName();
+
+        if ("goal".equals(subcommandGroup)) {
+            handleGoalSubcommand(event, instance, guild, subcommand);
+            return;
         }
 
-        switch (event.getSubcommandName()) {
+        switch (subcommand) {
             case "create": {
-                String type = event.getOption("type").getAsString();
+                int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
+                int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
 
-                switch (type) {
-                    case "members": {
-                        guild.createVoiceChannel("Members: " + guild.getMemberCount()).queue(newVoiceChannel -> {
-                            try {
-                                instance.createCounter(guild, type, newVoiceChannel);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        });
-                        break;
+                // Check limits
+                if (instance.isGuildPremium(guild)) {
+                    if (instance.getCounters(guild).size() >= premiumLimit) {
+                        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                                .setTitle(tr(event, "counter.limit_title"))
+                                .setDescription(tr(event, "counter.limit_premium"));
+                        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                        return;
                     }
-                    case "roles": {
-                        guild.createVoiceChannel("Roles: " + guild.getRoles().size()).queue(newVoiceChannel -> {
-                            try {
-                                instance.createCounter(guild, type, newVoiceChannel);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        });
-                        break;
-                    }
-                    case "channels": {
-                        guild.createVoiceChannel("Channels: " + guild.getChannels().size()).queue(newVoiceChannel -> {
-                            try {
-                                instance.createCounter(guild, type, newVoiceChannel);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        });
-                        break;
-                    }
-                    case "boosts": {
-                        guild.createVoiceChannel("Boosts: " + guild.getBoostCount()).queue(newVoiceChannel -> {
-                            try {
-                                instance.createCounter(guild, type, newVoiceChannel);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        });
-                        break;
-                    }
-
+                } else if (instance.getCounters(guild).size() >= freeLimit) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "counter.limit_title"))
+                            .setDescription(tr(event, "counter.limit_free", premiumLimit));
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
                 }
 
+                String type = event.getOption("type").getAsString();
+                if (!VALID_COUNTER_TYPES.contains(type)) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.type_invalid", type))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                if (!instance.isGuildPremium(guild) && PREMIUM_COUNTER_TYPES.contains(type)) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.premium_required", type))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                createCounterChannel(event, instance, guild, type);
+
                 CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle("Counter Created")
-                        .setDescription("A new counter has been created. This counter voice channel will update every 10 minutes approximately.");
+                        .setTitle(tr(event, "counter.created_title"))
+                        .setDescription(tr(event, "counter.created_desc"));
                 event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
+            case "list": {
+                List<com.bluefoxhost.models.Counter> counters = instance.getCounters(guild);
+                if (counters.isEmpty()) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "counter.list_title"))
+                            .setDescription(tr(event, "counter.list_empty"));
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
 
+                StringBuilder description = new StringBuilder();
+                for (com.bluefoxhost.models.Counter counter : counters) {
+                    VoiceChannel voiceChannel = guild.getVoiceChannelById(counter.getChannelId());
+                    String channelLabel = voiceChannel == null ? "#" + counter.getChannelId() : voiceChannel.getAsMention();
+                    description.append(tr(event, "counter.list_item", counter.getType(), channelLabel)).append("\n");
+                }
+
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "counter.list_title"))
+                        .setDescription(description.toString().trim());
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            case "backup": {
+                List<com.bluefoxhost.models.Counter> counters = instance.getCounters(guild);
+                JSONObject payload = new JSONObject();
+                JSONArray counterArray = new JSONArray();
+                for (com.bluefoxhost.models.Counter counter : counters) {
+                    counterArray.put(new JSONObject().put("type", counter.getType()));
+                }
+                payload.put("version", 1);
+                payload.put("counters", counterArray);
+
+                String message = tr(event, "counter.backup_ready", counters.size()) + "\n```json\n" + payload.toString() + "\n```";
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "counter.backup_title"))
+                        .setDescription(message);
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            case "import": {
+                int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
+                int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
+                int maxLimit = instance.isGuildPremium(guild) ? premiumLimit : freeLimit;
+                int currentCount = instance.getCounters(guild).size();
+
+                String data = event.getOption("data").getAsString();
+                JSONArray counterArray;
+                try {
+                    JSONObject payload = new JSONObject(data);
+                    counterArray = payload.optJSONArray("counters");
+                    if (counterArray == null) {
+                        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                                .setTitle(tr(event, "common.error"))
+                                .setDescription(tr(event, "counter.import_invalid_payload"))
+                                .setColor(Color.RED);
+                        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                        return;
+                    }
+                } catch (Exception e) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.import_invalid_payload"))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+
+                if (counterArray.length() == 0) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.import_empty"))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                if (currentCount + counterArray.length() > maxLimit) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.import_limit", maxLimit, currentCount, counterArray.length()))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+
+                int created = 0;
+                int skipped = 0;
+                int premiumSkipped = 0;
+                for (int i = 0; i < counterArray.length(); i++) {
+                    JSONObject item = counterArray.optJSONObject(i);
+                    if (item == null) {
+                        skipped++;
+                        continue;
+                    }
+                    String type = item.optString("type", "");
+                    if (!VALID_COUNTER_TYPES.contains(type)) {
+                        skipped++;
+                        continue;
+                    }
+                    if (!instance.isGuildPremium(guild) && PREMIUM_COUNTER_TYPES.contains(type)) {
+                        premiumSkipped++;
+                        continue;
+                    }
+                    createCounterChannel(event, instance, guild, type);
+                    created++;
+                }
+
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.success"))
+                        .setDescription(tr(event, "counter.import_result", created, skipped, premiumSkipped));
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            case "clear": {
+                List<com.bluefoxhost.models.Counter> counters = instance.getCounters(guild);
+                if (counters.isEmpty()) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "counter.clear_title"))
+                            .setDescription(tr(event, "counter.clear_empty"));
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+
+                int removed = 0;
+                for (com.bluefoxhost.models.Counter counter : counters) {
+                    VoiceChannel voiceChannel = guild.getVoiceChannelById(counter.getChannelId());
+                    if (voiceChannel != null) {
+                        voiceChannel.delete().queue(
+                                success -> {},
+                                failure -> {}
+                        );
+                    }
+                    instance.removeCounter(guild, counter.getChannelId());
+                    removed++;
+                }
+
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "counter.clear_title"))
+                        .setDescription(tr(event, "counter.clear_result", removed));
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            default: {
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.error"))
+                        .setDescription(tr(event, "counter.unknown_subcommand"))
+                        .setColor(Color.RED);
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
         }
     }
+
+    private void handleGoalSubcommand(SlashCommandEvent event, DatabaseService instance, Guild guild, String subcommand) {
+        switch (subcommand) {
+            case "set": {
+                String type = event.getOption("type").getAsString();
+                int target = (int) event.getOption("target").getAsLong();
+                if (!GOAL_TYPES.contains(type) || target < 1) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.goal_invalid"))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                instance.setCounterGoal(guild, type, target);
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.success"))
+                        .setDescription(tr(event, "counter.goal_set", type, target));
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            case "clear": {
+                String type = event.getOption("type").getAsString();
+                if (!GOAL_TYPES.contains(type)) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.goal_invalid"))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                instance.clearCounterGoal(guild, type);
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.success"))
+                        .setDescription(tr(event, "counter.goal_cleared", type));
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            case "list": {
+                java.util.Map<String, Integer> goals = instance.getCounterGoals(guild);
+                if (goals.isEmpty()) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "counter.goal_list_title"))
+                            .setDescription(tr(event, "counter.goal_empty"));
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                StringBuilder body = new StringBuilder();
+                for (String type : GOAL_TYPES) {
+                    Integer target = goals.get(type);
+                    if (target != null) {
+                        body.append(tr(event, "counter.goal_item", type, target)).append("\n");
+                    }
+                }
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "counter.goal_list_title"))
+                        .setDescription(body.toString().trim());
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            default: {
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.error"))
+                        .setDescription(tr(event, "counter.unknown_subcommand"))
+                        .setColor(Color.RED);
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+        }
+    }
+
+    private void createCounterChannel(SlashCommandEvent event, DatabaseService instance, Guild guild, String type) {
+        guild.createVoiceChannel(channelName(event, instance, guild, type)).queue(newVoiceChannel -> {
+            try {
+                instance.createCounter(guild, type, newVoiceChannel);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        });
+    }
+
+    private String channelName(SlashCommandEvent event, DatabaseService instance, Guild guild, String type) {
+        if ("members".equals(type)) {
+            return formatWithGoal(event, instance, guild, "members", guild.getMemberCount(), tr(event, "counter.prefix.members"));
+        }
+        if ("roles".equals(type)) {
+            return tr(event, "counter.prefix.roles") + ": " + guild.getRoles().size();
+        }
+        if ("channels".equals(type)) {
+            return tr(event, "counter.prefix.channels") + ": " + guild.getChannels().size();
+        }
+        if ("boosts".equals(type)) {
+            return formatWithGoal(event, instance, guild, "boosts", guild.getBoostCount(), tr(event, "counter.prefix.boosts"));
+        }
+        if ("uptime".equals(type)) {
+            return tr(event, "counter.prefix.uptime") + ": " + formatUptime();
+        }
+        if ("bans".equals(type)) {
+            return tr(event, "counter.prefix.bans") + ": " + banCount(guild);
+        }
+        if ("server_age".equals(type)) {
+            return tr(event, "counter.prefix.server_age") + ": " + serverAgeDays(guild);
+        }
+        return tr(event, "counter.prefix.boosts") + ": " + guild.getBoostCount();
+    }
+
+    private static String formatUptime() {
+        long uptime = ManagementFactory.getRuntimeMXBean().getUptime();
+        long days = TimeUnit.MILLISECONDS.toDays(uptime);
+        long hours = TimeUnit.MILLISECONDS.toHours(uptime) % 24;
+        long minutes = TimeUnit.MILLISECONDS.toMinutes(uptime) % 60;
+        return days + "d " + hours + "h " + minutes + "m";
+    }
+
+    private static int banCount(Guild guild) {
+        try {
+            return guild.retrieveBanList().complete().size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static String serverAgeDays(Guild guild) {
+        long ageMillis = System.currentTimeMillis() - guild.getTimeCreated().toInstant().toEpochMilli();
+        long days = TimeUnit.MILLISECONDS.toDays(Math.max(ageMillis, 0));
+        return days + "d";
+    }
+
+    private String formatWithGoal(SlashCommandEvent event, DatabaseService instance, Guild guild, String type, int current, String label) {
+        Integer goal = instance.getCounterGoal(guild, type);
+        if (goal == null || goal < 1) {
+            return label + ": " + current;
+        }
+        if (current >= goal) {
+            return tr(event, "counter.goal_progress_complete", label, current, goal, tr(event, "counter.goal_complete"));
+        }
+        int percent = Math.min((int) Math.round((current * 100.0) / goal), 999);
+        return tr(event, "counter.goal_progress", label, current, goal, percent);
+    }
+
 }
