@@ -8,7 +8,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -23,6 +25,14 @@ public class CounterRepository {
                     "channel_id VARCHAR(255) NOT NULL," +
                     "FOREIGN KEY (guild_id) REFERENCES guilds(guild_id)" +
                     ")";
+    private static final String CREATE_GOALS_TABLE_SQL =
+            "CREATE TABLE IF NOT EXISTS counter_goals (" +
+                    "guild_id VARCHAR(255) NOT NULL," +
+                    "type VARCHAR(255) NOT NULL," +
+                    "target INT NOT NULL," +
+                    "PRIMARY KEY (guild_id, type)," +
+                    "FOREIGN KEY (guild_id) REFERENCES guilds(guild_id)" +
+                    ")";
 
     private static final String INSERT_SQL =
             "INSERT INTO counters (guild_id, type, channel_id) VALUES (?, ?, ?)";
@@ -34,6 +44,15 @@ public class CounterRepository {
             "SELECT type, channel_id, guild_id FROM counters WHERE guild_id = ?";
     private static final String SELECT_ALL_SQL =
             "SELECT type, channel_id, guild_id FROM counters";
+    private static final String UPSERT_GOAL_SQL =
+            "INSERT INTO counter_goals (guild_id, type, target) VALUES (?, ?, ?) " +
+                    "ON DUPLICATE KEY UPDATE target = VALUES(target)";
+    private static final String DELETE_GOAL_SQL =
+            "DELETE FROM counter_goals WHERE guild_id = ? AND type = ?";
+    private static final String SELECT_GOAL_SQL =
+            "SELECT target FROM counter_goals WHERE guild_id = ? AND type = ?";
+    private static final String SELECT_GOALS_SQL =
+            "SELECT type, target FROM counter_goals WHERE guild_id = ?";
 
     private final Connection connection;
 
@@ -44,6 +63,7 @@ public class CounterRepository {
     public void createTable() {
         try (Statement stmt = connection.createStatement()) {
             stmt.execute(CREATE_TABLE_SQL);
+            stmt.execute(CREATE_GOALS_TABLE_SQL);
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "Error creating counters table", e);
         }
@@ -110,6 +130,57 @@ public class CounterRepository {
             LOGGER.log(Level.SEVERE, "Error getting all counters", e);
         }
         return counters;
+    }
+
+    public void upsertGoal(String guildId, String type, int target) {
+        try (PreparedStatement stmt = connection.prepareStatement(UPSERT_GOAL_SQL)) {
+            stmt.setString(1, guildId);
+            stmt.setString(2, type);
+            stmt.setInt(3, target);
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error setting counter goal", e);
+        }
+    }
+
+    public void deleteGoal(String guildId, String type) {
+        try (PreparedStatement stmt = connection.prepareStatement(DELETE_GOAL_SQL)) {
+            stmt.setString(1, guildId);
+            stmt.setString(2, type);
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error clearing counter goal", e);
+        }
+    }
+
+    public Integer findGoal(String guildId, String type) {
+        try (PreparedStatement stmt = connection.prepareStatement(SELECT_GOAL_SQL)) {
+            stmt.setString(1, guildId);
+            stmt.setString(2, type);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt("target");
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error getting counter goal", e);
+        }
+        return null;
+    }
+
+    public Map<String, Integer> findGoals(String guildId) {
+        Map<String, Integer> goals = new HashMap<>();
+        try (PreparedStatement stmt = connection.prepareStatement(SELECT_GOALS_SQL)) {
+            stmt.setString(1, guildId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    goals.put(rs.getString("type"), rs.getInt("target"));
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error listing counter goals", e);
+        }
+        return goals;
     }
 
     private static Counter mapCounter(ResultSet rs) throws SQLException {

@@ -11,6 +11,7 @@ import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandGroupData;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -25,6 +26,7 @@ public class Counter extends Command {
     private final Dotenv dotenv = Dotenv.load();
     private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime", "bans", "server_age");
     private static final List<String> PREMIUM_COUNTER_TYPES = Arrays.asList("uptime", "server_age");
+    private static final List<String> GOAL_TYPES = Arrays.asList("members", "boosts");
 
     public Counter() {
         super(new CommandData("counter", "Manage the current server's counters")
@@ -46,6 +48,25 @@ public class Counter extends Command {
                         new SubcommandData("import", "Import counters from JSON")
                                 .addOptions(new OptionData(OptionType.STRING, "data", "Backup JSON data", true))
                 )
+                .addSubcommandGroups(
+                        new SubcommandGroupData("goal", "Manage counter goals")
+                                .addSubcommands(
+                                        new SubcommandData("set", "Set counter goal")
+                                                .addOptions(
+                                                        new OptionData(OptionType.STRING, "type", "Counter type", true)
+                                                                .addChoice("members", "members")
+                                                                .addChoice("boosts", "boosts"),
+                                                        new OptionData(OptionType.INTEGER, "target", "Goal target", true)
+                                                ),
+                                        new SubcommandData("clear", "Clear counter goal")
+                                                .addOptions(
+                                                        new OptionData(OptionType.STRING, "type", "Counter type", true)
+                                                                .addChoice("members", "members")
+                                                                .addChoice("boosts", "boosts")
+                                                ),
+                                        new SubcommandData("list", "List counter goals")
+                                )
+                )
         );
     }
 
@@ -63,7 +84,15 @@ public class Counter extends Command {
 
         event.deferReply().queue();
 
-        switch (event.getSubcommandName()) {
+        String subcommandGroup = event.getSubcommandGroup();
+        String subcommand = event.getSubcommandName();
+
+        if ("goal".equals(subcommandGroup)) {
+            handleGoalSubcommand(event, instance, guild, subcommand);
+            return;
+        }
+
+        switch (subcommand) {
             case "create": {
                 int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
                 int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
@@ -230,8 +259,74 @@ public class Counter extends Command {
         }
     }
 
+    private void handleGoalSubcommand(SlashCommandEvent event, DatabaseService instance, Guild guild, String subcommand) {
+        switch (subcommand) {
+            case "set": {
+                String type = event.getOption("type").getAsString();
+                int target = (int) event.getOption("target").getAsLong();
+                if (!GOAL_TYPES.contains(type) || target < 1) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.goal_invalid"))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                instance.setCounterGoal(guild, type, target);
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.success"))
+                        .setDescription(tr(event, "counter.goal_set", type, target));
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            case "clear": {
+                String type = event.getOption("type").getAsString();
+                if (!GOAL_TYPES.contains(type)) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.goal_invalid"))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                instance.clearCounterGoal(guild, type);
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.success"))
+                        .setDescription(tr(event, "counter.goal_cleared", type));
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            case "list": {
+                java.util.Map<String, Integer> goals = instance.getCounterGoals(guild);
+                if (goals.isEmpty()) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "counter.goal_list_title"))
+                            .setDescription(tr(event, "counter.goal_empty"));
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                StringBuilder body = new StringBuilder();
+                for (String type : GOAL_TYPES) {
+                    Integer target = goals.get(type);
+                    if (target != null) {
+                        body.append(tr(event, "counter.goal_item", type, target)).append("\n");
+                    }
+                }
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "counter.goal_list_title"))
+                        .setDescription(body.toString().trim());
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                break;
+            }
+            default: {
+                event.getHook().editOriginal(tr(event, "counter.unknown_subcommand")).queue();
+                break;
+            }
+        }
+    }
+
     private void createCounterChannel(SlashCommandEvent event, DatabaseService instance, Guild guild, String type) {
-        guild.createVoiceChannel(channelName(event, guild, type)).queue(newVoiceChannel -> {
+        guild.createVoiceChannel(channelName(event, instance, guild, type)).queue(newVoiceChannel -> {
             try {
                 instance.createCounter(guild, type, newVoiceChannel);
             } catch (Exception e) {
@@ -240,15 +335,18 @@ public class Counter extends Command {
         });
     }
 
-    private String channelName(SlashCommandEvent event, Guild guild, String type) {
+    private String channelName(SlashCommandEvent event, DatabaseService instance, Guild guild, String type) {
         if ("members".equals(type)) {
-            return tr(event, "counter.prefix.members") + ": " + guild.getMemberCount();
+            return formatWithGoal(event, instance, guild, "members", guild.getMemberCount(), tr(event, "counter.prefix.members"));
         }
         if ("roles".equals(type)) {
             return tr(event, "counter.prefix.roles") + ": " + guild.getRoles().size();
         }
         if ("channels".equals(type)) {
             return tr(event, "counter.prefix.channels") + ": " + guild.getChannels().size();
+        }
+        if ("boosts".equals(type)) {
+            return formatWithGoal(event, instance, guild, "boosts", guild.getBoostCount(), tr(event, "counter.prefix.boosts"));
         }
         if ("uptime".equals(type)) {
             return tr(event, "counter.prefix.uptime") + ": " + formatUptime();
@@ -282,6 +380,18 @@ public class Counter extends Command {
         long ageMillis = System.currentTimeMillis() - guild.getTimeCreated().toInstant().toEpochMilli();
         long days = TimeUnit.MILLISECONDS.toDays(Math.max(ageMillis, 0));
         return days + "d";
+    }
+
+    private String formatWithGoal(SlashCommandEvent event, DatabaseService instance, Guild guild, String type, int current, String label) {
+        Integer goal = instance.getCounterGoal(guild, type);
+        if (goal == null || goal < 1) {
+            return label + ": " + current;
+        }
+        if (current >= goal) {
+            return tr(event, "counter.goal_progress_complete", label, current, goal, tr(event, "counter.goal_complete"));
+        }
+        int percent = Math.min((int) Math.round((current * 100.0) / goal), 999);
+        return tr(event, "counter.goal_progress", label, current, goal, percent);
     }
 
 }

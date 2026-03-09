@@ -59,7 +59,13 @@ public class CounterService {
         String language = databaseService.getGuildLanguage(voiceChannel.getGuild());
         switch (counter.getType()) {
             case "members":
-                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.members") + ": " + voiceChannel.getGuild().getMemberCount()).queue();
+                voiceChannel.getManager().setName(formatWithGoal(
+                        voiceChannel.getGuild(),
+                        "members",
+                        voiceChannel.getGuild().getMemberCount(),
+                        I18n.t(language, "counter.prefix.members"),
+                        language
+                )).queue();
                 break;
             case "roles":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.roles") + ": " + voiceChannel.getGuild().getRoles().size()).queue();
@@ -68,7 +74,13 @@ public class CounterService {
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.channels") + ": " + voiceChannel.getGuild().getChannels().size()).queue();
                 break;
             case "boosts":
-                voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.boosts") + ": " + voiceChannel.getGuild().getBoostCount()).queue();
+                voiceChannel.getManager().setName(formatWithGoal(
+                        voiceChannel.getGuild(),
+                        "boosts",
+                        voiceChannel.getGuild().getBoostCount(),
+                        I18n.t(language, "counter.prefix.boosts"),
+                        language
+                )).queue();
                 break;
             case "uptime":
                 voiceChannel.getManager().setName(I18n.t(language, "counter.prefix.uptime") + ": " + formatUptime()).queue();
@@ -82,6 +94,18 @@ public class CounterService {
             default:
                 break;
         }
+    }
+
+    private String formatWithGoal(Guild guild, String type, int current, String label, String language) {
+        Integer goal = databaseService.getCounterGoal(guild, type);
+        if (goal == null || goal < 1) {
+            return label + ": " + current;
+        }
+        if (current >= goal) {
+            return I18n.t(language, "counter.goal_progress_complete", label, current, goal, I18n.t(language, "counter.goal_complete"));
+        }
+        int percent = Math.min((int) Math.round((current * 100.0) / goal), 999);
+        return I18n.t(language, "counter.goal_progress", label, current, goal, percent);
     }
 
     private static String formatUptime() {

@@ -79,6 +79,34 @@ public class DatabaseService {
         return counterRepository.findAll();
     }
 
+    public Integer getCounterGoal(Guild guild, String type) {
+        if (guild == null || type == null) {
+            return null;
+        }
+        return counterRepository.findGoal(guild.getId(), type);
+    }
+
+    public Map<String, Integer> getCounterGoals(Guild guild) {
+        if (guild == null) {
+            return java.util.Collections.emptyMap();
+        }
+        return counterRepository.findGoals(guild.getId());
+    }
+
+    public void setCounterGoal(Guild guild, String type, int target) {
+        if (guild == null || type == null || target < 1) {
+            return;
+        }
+        counterRepository.upsertGoal(guild.getId(), type, target);
+    }
+
+    public void clearCounterGoal(Guild guild, String type) {
+        if (guild == null || type == null) {
+            return;
+        }
+        counterRepository.deleteGoal(guild.getId(), type);
+    }
+
     public Map<String, Boolean> getBannedGuilds() {
         return bannedGuilds;
     }
