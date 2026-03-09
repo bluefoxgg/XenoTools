@@ -37,6 +37,9 @@ public final class I18n {
         en.put("stats.title", "Bot Statistics");
         en.put("stats.uptime", "Uptime");
         en.put("stats.guild_count", "Guild Count");
+        en.put("stats.user_count", "User Count");
+        en.put("stats.counter_count", "Counter Count");
+        en.put("stats.reminder_count", "Reminder Count");
         en.put("stats.memory_usage", "Memory Usage");
         en.put("stats.memory_value", "{0} MB");
         en.put("stats.uptime_value", "{0} days, {1} hours, {2} minutes, {3} seconds");
@@ -183,6 +186,9 @@ public final class I18n {
         es.put("stats.title", "Estadisticas del Bot");
         es.put("stats.uptime", "Tiempo activo");
         es.put("stats.guild_count", "Cantidad de servidores");
+        es.put("stats.user_count", "Cantidad de usuarios");
+        es.put("stats.counter_count", "Cantidad de contadores");
+        es.put("stats.reminder_count", "Cantidad de recordatorios");
         es.put("stats.memory_usage", "Uso de memoria");
         es.put("stats.memory_value", "{0} MB");
         es.put("stats.uptime_value", "{0} dias, {1} horas, {2} minutos, {3} segundos");

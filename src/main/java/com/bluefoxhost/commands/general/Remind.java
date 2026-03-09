@@ -303,17 +303,42 @@ public class Remind extends Command {
             String userMention = "<@" + reminder.getUserId() + ">";
             CustomEmbedBuilder reminderEmbed = new CustomEmbedBuilder()
                     .setTitle(I18n.t(reminder.getLanguage(), "remind.fire_title"))
-                    .setDescription(userMention + "\n" + I18n.t(reminder.getLanguage(), "remind.fire_desc", reminder.getMessage()))
+                    .setDescription(I18n.t(reminder.getLanguage(), "remind.fire_desc", reminder.getMessage()))
                     .setField(I18n.t(reminder.getLanguage(), "remind.id_field"), String.valueOf(reminder.getId()), true)
                     .setField(I18n.t(reminder.getLanguage(), "remind.trigger_utc_field"), UTC_DATE_TIME_FORMAT.format(Instant.ofEpochMilli(reminder.getTriggerAt())), false);
-            channel.sendMessageEmbeds(reminderEmbed.build()).queue(
-                    success -> databaseService.deleteReminder(reminder.getId()),
-                    failure -> databaseService.deleteReminder(reminder.getId())
+            channel.sendMessage(userMention).setEmbeds(reminderEmbed.build()).queue(
+                    success -> {
+                        sendReminderDirectMessage(jda, reminder, reminderEmbed);
+                        databaseService.deleteReminder(reminder.getId());
+                    },
+                    failure -> {
+                        sendReminderDirectMessage(jda, reminder, reminderEmbed);
+                        databaseService.deleteReminder(reminder.getId());
+                    }
             );
         } catch (Exception ignored) {
             databaseService.deleteReminder(reminder.getId());
         } finally {
             SCHEDULED_REMINDERS.remove(reminder.getId());
+        }
+    }
+
+    private static void sendReminderDirectMessage(JDA jda, Reminder reminder, CustomEmbedBuilder embedBuilder) {
+        try {
+            if (jda.getUserById(reminder.getUserId()) == null) {
+                return;
+            }
+            jda.getUserById(reminder.getUserId())
+                    .openPrivateChannel()
+                    .queue(
+                            privateChannel -> privateChannel.sendMessageEmbeds(embedBuilder.build()).queue(
+                                    success -> {},
+                                    failure -> {}
+                            ),
+                            failure -> {}
+                    );
+        } catch (Exception ignored) {
+            // user may not accept DMs
         }
     }
 }
