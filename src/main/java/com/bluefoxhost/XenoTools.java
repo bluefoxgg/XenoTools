@@ -14,6 +14,7 @@ import com.bluefoxhost.commands.general.IPLookup;
 import com.bluefoxhost.commands.general.Language;
 import com.bluefoxhost.commands.general.MCServer;
 import com.bluefoxhost.commands.general.Ping;
+import com.bluefoxhost.commands.general.Remind;
 import com.bluefoxhost.commands.general.ServerInfo;
 import com.bluefoxhost.commands.general.Stats;
 import com.bluefoxhost.commands.general.UserInfo;
@@ -55,6 +56,7 @@ public class XenoTools {
             new UserInfo(),
             new Help(),
             new MCServer(),
+            new Remind(),
             new Premium(),
             new Counter()
     };
@@ -79,6 +81,7 @@ public class XenoTools {
         premiumService.initialize();
         presenceService.initialize(jda);
         counterService.initialize(jda);
+        Remind.initializeScheduler(jda, databaseService);
         upsertCommands(jda, COMMANDS);
     }
 
@@ -98,6 +101,7 @@ public class XenoTools {
         );
         databaseService.createGuildsTable();
         databaseService.createCountersTable();
+        databaseService.createRemindersTable();
         databaseService.cacheBannedGuilds();
         return databaseService;
     }

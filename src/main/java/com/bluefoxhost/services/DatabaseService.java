@@ -1,8 +1,10 @@
 package com.bluefoxhost.services;
 
 import com.bluefoxhost.models.Counter;
+import com.bluefoxhost.models.Reminder;
 import com.bluefoxhost.services.db.CounterRepository;
 import com.bluefoxhost.services.db.GuildRepository;
+import com.bluefoxhost.services.db.ReminderRepository;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.VoiceChannel;
@@ -22,6 +24,7 @@ public class DatabaseService {
     private final Connection connection;
     private final GuildRepository guildRepository;
     private final CounterRepository counterRepository;
+    private final ReminderRepository reminderRepository;
     private final Map<String, Boolean> bannedGuilds = new ConcurrentHashMap<>();
 
     public DatabaseService(String url, String username, String password) throws SQLException, ClassNotFoundException {
@@ -29,6 +32,7 @@ public class DatabaseService {
         this.connection = DriverManager.getConnection(url, username, password);
         this.guildRepository = new GuildRepository(connection);
         this.counterRepository = new CounterRepository(connection);
+        this.reminderRepository = new ReminderRepository(connection);
         LOGGER.info("Connected to MySQL database");
     }
 
@@ -38,6 +42,10 @@ public class DatabaseService {
 
     public void createCountersTable() {
         counterRepository.createTable();
+    }
+
+    public void createRemindersTable() {
+        reminderRepository.createTable();
     }
 
     public void createCounter(Guild guild, String type, VoiceChannel channel) {
@@ -105,6 +113,38 @@ public class DatabaseService {
             return;
         }
         counterRepository.deleteGoal(guild.getId(), type);
+    }
+
+    public long createReminder(String userId, String channelId, String message, long triggerAt, String language) {
+        if (userId == null || channelId == null || message == null || language == null || triggerAt <= 0L) {
+            return 0L;
+        }
+        return reminderRepository.insert(userId, channelId, message, triggerAt, language);
+    }
+
+    public boolean deleteReminder(long reminderId) {
+        if (reminderId <= 0L) {
+            return false;
+        }
+        return reminderRepository.deleteById(reminderId);
+    }
+
+    public boolean deleteReminderForUser(long reminderId, String userId) {
+        if (reminderId <= 0L || userId == null) {
+            return false;
+        }
+        return reminderRepository.deleteByIdAndUser(reminderId, userId);
+    }
+
+    public List<Reminder> getUserReminders(String userId) {
+        if (userId == null) {
+            return java.util.Collections.emptyList();
+        }
+        return reminderRepository.findByUser(userId);
+    }
+
+    public List<Reminder> getReminders() {
+        return reminderRepository.findAll();
     }
 
     public Map<String, Boolean> getBannedGuilds() {
