@@ -33,6 +33,8 @@ import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.utils.ChunkingFilter;
+import net.dv8tion.jda.api.utils.MemberCachePolicy;
 import net.dv8tion.jda.api.utils.cache.CacheFlag;
 
 import javax.security.auth.login.LoginException;
@@ -71,6 +73,7 @@ public class XenoTools {
     public static void main(String[] args) throws LoginException, InterruptedException, SQLException, ClassNotFoundException {
         Dotenv dotenv = Dotenv.load();
         System.out.println("[Startup] Booting XenoTools...");
+        logHeapConfig();
         String token = requireEnv(dotenv, DISCORD_TOKEN_ENV);
         OwnerAlertService.initialize(resolveOwnerUserId(dotenv));
         installGlobalExceptionHandler();
@@ -141,10 +144,30 @@ public class XenoTools {
         });
     }
 
+    private static void logHeapConfig() {
+        long maxHeapMb = Runtime.getRuntime().maxMemory() / 1024L / 1024L;
+        long totalHeapMb = Runtime.getRuntime().totalMemory() / 1024L / 1024L;
+        System.out.println("[Startup] JVM heap (max/initial MB): " + maxHeapMb + "/" + totalHeapMb);
+        if (maxHeapMb > 1024L || maxHeapMb == Long.MAX_VALUE / 1024L / 1024L) {
+            System.out.println("[Startup] Consider setting -Xms256m -Xmx768m for predictable memory usage.");
+        }
+    }
+
     private static JDABuilder createBuilder(String token) {
         JDABuilder builder = JDABuilder.createDefault(token);
-        builder.disableCache(CacheFlag.MEMBER_OVERRIDES, CacheFlag.VOICE_STATE);
+        builder.setMemberCachePolicy(MemberCachePolicy.NONE);
+        builder.setChunkingFilter(ChunkingFilter.NONE);
+        builder.disableCache(
+                CacheFlag.MEMBER_OVERRIDES,
+                CacheFlag.VOICE_STATE,
+                CacheFlag.ACTIVITY,
+                CacheFlag.CLIENT_STATUS,
+                CacheFlag.EMOTE,
+                CacheFlag.ONLINE_STATUS,
+                CacheFlag.ROLE_TAGS
+        );
         builder.setBulkDeleteSplittingEnabled(false);
+        System.out.println("[Startup] JDA cache policy: MemberCachePolicy.NONE + ChunkingFilter.NONE");
         return builder;
     }
 

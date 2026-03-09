@@ -27,6 +27,8 @@ public class CounterService {
     private final DatabaseService databaseService;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4);
     private final Map<String, Long> channelCooldownUntil = new ConcurrentHashMap<>();
+    private final Map<String, Integer> banCountCache = new ConcurrentHashMap<>();
+    private final Map<String, Long> banCountFetchedAt = new ConcurrentHashMap<>();
 
     private final long scanIntervalMs;
     private final long workerTickMs;
@@ -42,6 +44,7 @@ public class CounterService {
     private final boolean verboseLogs;
     private final long cacheCleanupIntervalMs;
     private final int cooldownMaxEntries;
+    private final long banCountCacheTtlMs;
 
     private final String workerId = "counter-worker-" + UUID.randomUUID();
 
@@ -75,6 +78,7 @@ public class CounterService {
         this.verboseLogs = parseBoolean(dotenv, "COUNTER_QUEUE_VERBOSE_LOGS", false);
         this.cacheCleanupIntervalMs = parseLong(dotenv, "COUNTER_QUEUE_CACHE_CLEANUP_MS", TimeUnit.MINUTES.toMillis(5));
         this.cooldownMaxEntries = parseInt(dotenv, "COUNTER_QUEUE_COOLDOWN_MAX_ENTRIES", 5000);
+        this.banCountCacheTtlMs = parseLong(dotenv, "COUNTER_BAN_CACHE_TTL_MS", TimeUnit.MINUTES.toMillis(30));
         this.globalTokens = Math.max(1, globalBurstCapacity);
     }
 
@@ -87,6 +91,7 @@ public class CounterService {
                 + " | rps=" + globalRequestsPerSecond
                 + " | burst=" + globalBurstCapacity
                 + " | claimBatch=" + claimBatchSize);
+
         scheduler.scheduleAtFixedRate(new Runnable() {
             @Override
             public void run() {
@@ -130,7 +135,8 @@ public class CounterService {
                 retryPressure,
                 globalTokens,
                 workerId,
-                channelCooldownUntil.size()
+                channelCooldownUntil.size(),
+                banCountCache.size()
         );
     }
 
@@ -182,6 +188,7 @@ public class CounterService {
                 metricEnqueued++;
                 enqueuedInRun++;
             }
+
             if (enqueuedInRun > 0 || verboseLogs) {
                 info("Counter scan complete"
                         + " | scanned=" + scannedInRun
@@ -251,6 +258,7 @@ public class CounterService {
         if (channelCooldownUntil.size() > cooldownMaxEntries) {
             cleanupCaches();
         }
+
         voiceChannel.getManager().setName(job.getDesiredName()).queue(
                 success -> {
                     databaseService.completeCounterUpdateJob(job.getId());
@@ -357,27 +365,42 @@ public class CounterService {
 
     private void cleanupCaches() {
         long now = System.currentTimeMillis();
-        int before = channelCooldownUntil.size();
-        List<String> staleKeys = new ArrayList<>();
+
+        int cooldownBefore = channelCooldownUntil.size();
+        List<String> staleCooldownKeys = new ArrayList<>();
         for (Map.Entry<String, Long> entry : channelCooldownUntil.entrySet()) {
             Long until = entry.getValue();
             if (until == null || until <= now) {
-                staleKeys.add(entry.getKey());
+                staleCooldownKeys.add(entry.getKey());
             }
         }
-        for (String key : staleKeys) {
+        for (String key : staleCooldownKeys) {
             channelCooldownUntil.remove(key);
         }
         if (channelCooldownUntil.size() > cooldownMaxEntries) {
             channelCooldownUntil.clear();
             warn("Cooldown cache exceeded max entries; cache cleared"
-                    + " | before=" + before
+                    + " | before=" + cooldownBefore
                     + " | max=" + cooldownMaxEntries);
         }
 
-        int removed = before - channelCooldownUntil.size();
-        if (removed > 0 && verboseLogs) {
-            info("Cache cleanup complete | removedCooldownEntries=" + removed);
+        int banBefore = banCountCache.size();
+        List<String> staleBanKeys = new ArrayList<>();
+        for (Map.Entry<String, Long> entry : banCountFetchedAt.entrySet()) {
+            Long fetchedAt = entry.getValue();
+            if (fetchedAt == null || (now - fetchedAt) > banCountCacheTtlMs) {
+                staleBanKeys.add(entry.getKey());
+            }
+        }
+        for (String key : staleBanKeys) {
+            banCountFetchedAt.remove(key);
+            banCountCache.remove(key);
+        }
+
+        int removedCooldown = cooldownBefore - channelCooldownUntil.size();
+        int removedBans = banBefore - banCountCache.size();
+        if ((removedCooldown > 0 || removedBans > 0) && verboseLogs) {
+            info("Cache cleanup complete | removedCooldownEntries=" + removedCooldown + " | removedBanEntries=" + removedBans);
         }
     }
 
@@ -437,7 +460,7 @@ public class CounterService {
         if (current >= goal) {
             return I18n.t(language, "counter.goal_progress_complete", label, current, goal, I18n.t(language, "counter.goal_complete"));
         }
-        int percent = Math.min((int) Math.round((current * 100.0) / goal), 999);
+        int percent = Math.min((int) Math.round((current * 100.0d) / goal), 999);
         return I18n.t(language, "counter.goal_progress", label, current, goal, percent);
     }
 
@@ -449,11 +472,21 @@ public class CounterService {
         return days + "d " + hours + "h " + minutes + "m";
     }
 
-    private static int banCount(Guild guild) {
+    private int banCount(Guild guild) {
+        long now = System.currentTimeMillis();
+        String guildId = guild.getId();
+        Long fetchedAt = banCountFetchedAt.get(guildId);
+        Integer cached = banCountCache.get(guildId);
+        if (fetchedAt != null && cached != null && (now - fetchedAt) < banCountCacheTtlMs) {
+            return cached;
+        }
         try {
-            return guild.retrieveBanList().complete().size();
+            int count = guild.retrieveBanList().complete().size();
+            banCountCache.put(guildId, count);
+            banCountFetchedAt.put(guildId, now);
+            return count;
         } catch (Exception e) {
-            return 0;
+            return cached == null ? 0 : cached;
         }
     }
 
@@ -548,6 +581,7 @@ public class CounterService {
         private final double tokens;
         private final String workerId;
         private final int cooldownCacheSize;
+        private final int banCacheSize;
 
         public QueueStatus(
                 int pending,
@@ -561,7 +595,8 @@ public class CounterService {
                 double retryPressure,
                 double tokens,
                 String workerId,
-                int cooldownCacheSize
+                int cooldownCacheSize,
+                int banCacheSize
         ) {
             this.pending = pending;
             this.processing = processing;
@@ -575,6 +610,7 @@ public class CounterService {
             this.tokens = tokens;
             this.workerId = workerId;
             this.cooldownCacheSize = cooldownCacheSize;
+            this.banCacheSize = banCacheSize;
         }
 
         public int getPending() {
@@ -623,6 +659,10 @@ public class CounterService {
 
         public int getCooldownCacheSize() {
             return cooldownCacheSize;
+        }
+
+        public int getBanCacheSize() {
+            return banCacheSize;
         }
     }
 }
