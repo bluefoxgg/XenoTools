@@ -70,6 +70,7 @@ public class XenoTools {
 
     public static void main(String[] args) throws LoginException, InterruptedException, SQLException, ClassNotFoundException {
         Dotenv dotenv = Dotenv.load();
+        System.out.println("[Startup] Booting XenoTools...");
         String token = requireEnv(dotenv, DISCORD_TOKEN_ENV);
         OwnerAlertService.initialize(resolveOwnerUserId(dotenv));
         installGlobalExceptionHandler();
@@ -86,11 +87,15 @@ public class XenoTools {
 
         JDA jda = builder.build().awaitReady();
         OwnerAlertService.attachJda(jda);
+        System.out.println("[Startup] Discord connected as " + jda.getSelfUser().getAsTag() + " (" + jda.getSelfUser().getId() + ")");
+        System.out.println("[Startup] Guilds loaded: " + jda.getGuilds().size());
         premiumService.initialize();
         presenceService.initialize(jda);
         counterService.initialize(jda);
         Remind.initializeScheduler(jda, databaseService);
         upsertCommands(jda, COMMANDS);
+        System.out.println("[Startup] Commands upserted: " + COMMANDS.length);
+        System.out.println("[Startup] Services initialized successfully");
     }
 
     private static String requireEnv(Dotenv dotenv, String key) {
@@ -102,6 +107,7 @@ public class XenoTools {
     }
 
     private static DatabaseService initializeDatabase(Dotenv dotenv) throws SQLException, ClassNotFoundException {
+        System.out.println("[Startup] Connecting to database...");
         DatabaseService databaseService = new DatabaseService(
                 dotenv.get(MYSQL_URL_ENV),
                 dotenv.get(MYSQL_USERNAME_ENV),
@@ -112,6 +118,7 @@ public class XenoTools {
         databaseService.createCounterUpdateQueueTable();
         databaseService.createRemindersTable();
         databaseService.cacheBannedGuilds();
+        System.out.println("[Startup] Database tables ensured and caches loaded");
         return databaseService;
     }
 

@@ -14,6 +14,7 @@ import net.dv8tion.jda.api.requests.Response;
 
 import java.lang.management.ManagementFactory;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,7 +27,6 @@ public class CounterService {
     private final DatabaseService databaseService;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4);
     private final Map<String, Long> channelCooldownUntil = new ConcurrentHashMap<>();
-    private final Map<String, String> lastDesiredName = new ConcurrentHashMap<>();
 
     private final long scanIntervalMs;
     private final long workerTickMs;
@@ -39,6 +39,8 @@ public class CounterService {
     private final int claimBatchSize;
     private final long claimTtlMs;
     private final double minThrottleFactor;
+    private final boolean verboseLogs;
+    private final long cacheCleanupIntervalMs;
 
     private final String workerId = "counter-worker-" + UUID.randomUUID();
 
@@ -69,11 +71,20 @@ public class CounterService {
         this.claimBatchSize = parseInt(dotenv, "COUNTER_QUEUE_CLAIM_BATCH_SIZE", 25);
         this.claimTtlMs = parseLong(dotenv, "COUNTER_QUEUE_CLAIM_TTL_MS", 30000L);
         this.minThrottleFactor = parseDouble(dotenv, "COUNTER_QUEUE_MIN_THROTTLE_FACTOR", 0.2d);
+        this.verboseLogs = parseBoolean(dotenv, "COUNTER_QUEUE_VERBOSE_LOGS", false);
+        this.cacheCleanupIntervalMs = parseLong(dotenv, "COUNTER_QUEUE_CACHE_CLEANUP_MS", TimeUnit.MINUTES.toMillis(5));
         this.globalTokens = Math.max(1, globalBurstCapacity);
     }
 
     public void initialize(JDA jdaInstance) {
         this.jda = jdaInstance;
+        info("Counter queue started"
+                + " | worker=" + workerId
+                + " | scanMs=" + scanIntervalMs
+                + " | tickMs=" + workerTickMs
+                + " | rps=" + globalRequestsPerSecond
+                + " | burst=" + globalBurstCapacity
+                + " | claimBatch=" + claimBatchSize);
         scheduler.scheduleAtFixedRate(new Runnable() {
             @Override
             public void run() {
@@ -95,9 +106,9 @@ public class CounterService {
         scheduler.scheduleAtFixedRate(new Runnable() {
             @Override
             public void run() {
-                logMetrics();
+                cleanupCaches();
             }
-        }, 1L, 1L, TimeUnit.MINUTES);
+        }, cacheCleanupIntervalMs, cacheCleanupIntervalMs, TimeUnit.MILLISECONDS);
     }
 
     public void refreshNow() {
@@ -127,8 +138,12 @@ public class CounterService {
         try {
             List<Counter> counters = databaseService.getCounters();
             long now = System.currentTimeMillis();
+            int scannedInRun = 0;
+            int enqueuedInRun = 0;
+            int noopInRun = 0;
             for (Counter counter : counters) {
                 metricScanned++;
+                scannedInRun++;
                 VoiceChannel voiceChannel = jda.getVoiceChannelById(counter.getChannelId());
                 if (voiceChannel == null) {
                     Guild guild = jda.getGuildById(counter.getGuildId());
@@ -145,9 +160,9 @@ public class CounterService {
                 }
 
                 String channelId = voiceChannel.getId();
-                lastDesiredName.put(channelId, desiredName);
                 if (desiredName.equals(voiceChannel.getName())) {
                     metricNoop++;
+                    noopInRun++;
                     databaseService.removeCounterUpdateJobByChannel(channelId);
                     continue;
                 }
@@ -162,6 +177,14 @@ public class CounterService {
                         now + jitter
                 );
                 metricEnqueued++;
+                enqueuedInRun++;
+            }
+            if (enqueuedInRun > 0 || verboseLogs) {
+                info("Counter scan complete"
+                        + " | scanned=" + scannedInRun
+                        + " | enqueued=" + enqueuedInRun
+                        + " | noop=" + noopInRun
+                        + " | pending=" + databaseService.pendingCounterUpdateJobCount());
             }
         } catch (Exception e) {
             Map<String, String> details = new HashMap<>();
@@ -226,6 +249,11 @@ public class CounterService {
                 success -> {
                     databaseService.completeCounterUpdateJob(job.getId());
                     metricApplied++;
+                    info("Counter updated"
+                            + " | guild=" + job.getGuildId()
+                            + " | channel=" + job.getChannelId()
+                            + " | name=\"" + trim(job.getDesiredName(), 80) + "\""
+                            + " | pending=" + databaseService.pendingCounterUpdateJobCount());
                 },
                 failure -> onRenameFailure(job, failure)
         );
@@ -236,6 +264,11 @@ public class CounterService {
         if (decision.drop) {
             databaseService.completeCounterUpdateJob(job.getId());
             metricDropped++;
+            warn("Counter update dropped"
+                    + " | guild=" + job.getGuildId()
+                    + " | channel=" + job.getChannelId()
+                    + " | attempts=" + job.getAttempts()
+                    + " | reason=" + trim(failure == null ? "unknown" : String.valueOf(failure.getMessage()), 140));
             if (decision.notifyOwner) {
                 Map<String, String> details = new HashMap<>();
                 details.put("worker_id", workerId);
@@ -250,6 +283,12 @@ public class CounterService {
 
         retryPressure += decision.retryPressureIncrease;
         metricRetried++;
+        warn("Counter update retry"
+                + " | guild=" + job.getGuildId()
+                + " | channel=" + job.getChannelId()
+                + " | attempts=" + (job.getAttempts() + 1)
+                + " | nextDelayMs=" + decision.retryDelayMs
+                + " | reason=" + trim(failure == null ? "unknown" : String.valueOf(failure.getMessage()), 140));
         databaseService.requeueCounterUpdateJob(
                 job.getId(),
                 job.getAttempts() + 1,
@@ -310,20 +349,22 @@ public class CounterService {
         }
     }
 
-    private void logMetrics() {
-        int pending = databaseService.pendingCounterUpdateJobCount();
-        int processing = databaseService.processingCounterUpdateJobCount();
-        System.out.println(
-                "CounterQueue metrics: scanned=" + metricScanned
-                        + " enqueued=" + metricEnqueued
-                        + " noop=" + metricNoop
-                        + " applied=" + metricApplied
-                        + " retried=" + metricRetried
-                        + " dropped=" + metricDropped
-                        + " pending=" + pending
-                        + " processing=" + processing
-                        + " retryPressure=" + String.format("%.2f", retryPressure)
-        );
+    private void cleanupCaches() {
+        long now = System.currentTimeMillis();
+        int before = channelCooldownUntil.size();
+        Iterator<Map.Entry<String, Long>> iterator = channelCooldownUntil.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<String, Long> entry = iterator.next();
+            Long until = entry.getValue();
+            if (until == null || until <= now) {
+                iterator.remove();
+            }
+        }
+
+        int removed = before - channelCooldownUntil.size();
+        if (removed > 0 && verboseLogs) {
+            info("Cache cleanup complete | removedCooldownEntries=" + removed);
+        }
     }
 
     private void refillGlobalTokens() {
@@ -432,6 +473,14 @@ public class CounterService {
         }
     }
 
+    private static boolean parseBoolean(Dotenv dotenv, String key, boolean defaultValue) {
+        try {
+            return Boolean.parseBoolean(dotenv.get(key, String.valueOf(defaultValue)));
+        } catch (Exception ignored) {
+            return defaultValue;
+        }
+    }
+
     private static String trim(String value, int max) {
         if (value == null) {
             return "";
@@ -440,6 +489,14 @@ public class CounterService {
             return value;
         }
         return value.substring(0, Math.max(0, max - 3)) + "...";
+    }
+
+    private void info(String message) {
+        System.out.println("[CounterQueue] " + message);
+    }
+
+    private void warn(String message) {
+        System.out.println("[CounterQueue][WARN] " + message);
     }
 
     private static final class FailureDecision {
