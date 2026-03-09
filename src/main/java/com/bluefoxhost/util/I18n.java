@@ -83,9 +83,6 @@ public final class I18n {
         en.put("counter.clear_title", "Counters Cleared");
         en.put("counter.clear_result", "Removed {0} counters from this server.");
         en.put("counter.clear_empty", "There are no counters to clear.");
-        en.put("counter.migrate_title", "Counter Migration");
-        en.put("counter.migrate_result", "Migrated premium-only counters: {0}. Skipped: {1}.");
-        en.put("counter.migrate_noop", "Migration requires `to_free = true`.");
         en.put("counter.type_invalid", "Invalid counter type: {0}");
         en.put("counter.premium_required", "Counter type `{0}` requires premium.");
         en.put("counter.unknown_subcommand", "Unknown counter subcommand.");
@@ -180,9 +177,6 @@ public final class I18n {
         es.put("counter.clear_title", "Contadores Eliminados");
         es.put("counter.clear_result", "Se eliminaron {0} contadores de este servidor.");
         es.put("counter.clear_empty", "No hay contadores para eliminar.");
-        es.put("counter.migrate_title", "Migracion de Contadores");
-        es.put("counter.migrate_result", "Contadores premium migrados: {0}. Omitidos: {1}.");
-        es.put("counter.migrate_noop", "La migracion requiere `to_free = true`.");
         es.put("counter.type_invalid", "Tipo de contador invalido: {0}");
         es.put("counter.premium_required", "El tipo de contador `{0}` requiere premium.");
         es.put("counter.unknown_subcommand", "Subcomando de contador desconocido.");

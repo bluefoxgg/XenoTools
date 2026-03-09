@@ -20,7 +20,7 @@ public class DatabaseService {
     private static final Logger LOGGER = Logger.getLogger(DatabaseService.class.getName());
 
     private final Connection connection;
-    private final GuildRepos itory guildRepository;
+    private final GuildRepository guildRepository;
     private final CounterRepository counterRepository;
     private final Map<String, Boolean> bannedGuilds = new ConcurrentHashMap<>();
 

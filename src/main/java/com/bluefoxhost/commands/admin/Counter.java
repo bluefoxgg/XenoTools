@@ -43,8 +43,6 @@ public class Counter extends Command {
                         new SubcommandData("list", "List existing counters"),
                         new SubcommandData("backup", "Export counters as JSON"),
                         new SubcommandData("clear", "Remove all counters for this server"),
-                        new SubcommandData("migrate", "Migrate counters")
-                                .addOptions(new OptionData(OptionType.BOOLEAN, "to_free", "Replace premium-only counters with free-safe types", true)),
                         new SubcommandData("import", "Import counters from JSON")
                                 .addOptions(new OptionData(OptionType.STRING, "data", "Backup JSON data", true))
                 )
@@ -225,38 +223,6 @@ public class Counter extends Command {
                 event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
-            case "migrate": {
-                boolean toFree = event.getOption("to_free") != null && event.getOption("to_free").getAsBoolean();
-                if (!toFree) {
-                    event.getHook().editOriginal(tr(event, "counter.migrate_noop")).queue();
-                    return;
-                }
-
-                List<com.bluefoxhost.models.Counter> counters = instance.getCounters(guild);
-                int migrated = 0;
-                int skipped = 0;
-                for (com.bluefoxhost.models.Counter counter : counters) {
-                    String replacementType = freeReplacement(counter.getType());
-                    if (replacementType == null) {
-                        skipped++;
-                        continue;
-                    }
-
-                    VoiceChannel voiceChannel = guild.getVoiceChannelById(counter.getChannelId());
-                    if (voiceChannel != null) {
-                        voiceChannel.delete().queue(success -> {}, failure -> {});
-                    }
-                    instance.removeCounter(guild, counter.getChannelId());
-                    createCounterChannel(event, instance, guild, replacementType);
-                    migrated++;
-                }
-
-                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle(tr(event, "counter.migrate_title"))
-                        .setDescription(tr(event, "counter.migrate_result", migrated, skipped));
-                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-                break;
-            }
             default: {
                 event.getHook().editOriginal(tr(event, "counter.unknown_subcommand")).queue();
                 break;
@@ -318,13 +284,4 @@ public class Counter extends Command {
         return days + "d";
     }
 
-    private static String freeReplacement(String type) {
-        if ("uptime".equals(type)) {
-            return "members";
-        }
-        if ("server_age".equals(type)) {
-            return "channels";
-        }
-        return null;
-    }
 }
