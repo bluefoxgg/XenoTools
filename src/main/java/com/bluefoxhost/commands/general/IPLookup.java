@@ -12,6 +12,7 @@ import okhttp3.Response;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.awt.Color;
 
 public class IPLookup extends Command {
     private static final OkHttpClient HTTP_CLIENT = new OkHttpClient();
@@ -61,7 +62,11 @@ public class IPLookup extends Command {
                     ));
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         } else {
-            event.getHook().editOriginal(tr(event, "ip_lookup.failed", ip)).queue();
+            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "ip_lookup.failed", ip))
+                    .setColor(Color.RED);
+            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         }
     }
 

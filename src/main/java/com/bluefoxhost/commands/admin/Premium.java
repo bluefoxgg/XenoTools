@@ -68,7 +68,11 @@ public class Premium extends Command {
         }
 
         if (!"status".equals(subcommand)) {
-            event.reply(tr(event, "premium.unknown_subcommand")).setEphemeral(true).queue();
+            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "premium.unknown_subcommand"))
+                    .setColor(Color.RED);
+            event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
             return;
         }
 

@@ -68,6 +68,10 @@ public class Ownership extends Command {
             return;
         }
 
-        event.reply(tr(event, "common.error")).setEphemeral(true).queue();
+        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                .setTitle(tr(event, "common.error"))
+                .setDescription(tr(event, "common.error"))
+                .setColor(Color.RED);
+        event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 }

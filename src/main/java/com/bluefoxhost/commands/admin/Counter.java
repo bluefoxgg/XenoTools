@@ -116,7 +116,11 @@ public class Counter extends Command {
 
                 String type = event.getOption("type").getAsString();
                 if (!VALID_COUNTER_TYPES.contains(type)) {
-                    event.getHook().editOriginal(tr(event, "counter.type_invalid", type)).queue();
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.type_invalid", type))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                     return;
                 }
                 if (!instance.isGuildPremium(guild) && PREMIUM_COUNTER_TYPES.contains(type)) {
@@ -169,7 +173,10 @@ public class Counter extends Command {
                 payload.put("counters", counterArray);
 
                 String message = tr(event, "counter.backup_ready", counters.size()) + "\n```json\n" + payload.toString() + "\n```";
-                event.getHook().editOriginal(message).queue();
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "counter.backup_title"))
+                        .setDescription(message);
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
             case "import": {
@@ -184,20 +191,36 @@ public class Counter extends Command {
                     JSONObject payload = new JSONObject(data);
                     counterArray = payload.optJSONArray("counters");
                     if (counterArray == null) {
-                        event.getHook().editOriginal(tr(event, "counter.import_invalid_payload")).queue();
+                        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                                .setTitle(tr(event, "common.error"))
+                                .setDescription(tr(event, "counter.import_invalid_payload"))
+                                .setColor(Color.RED);
+                        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                         return;
                     }
                 } catch (Exception e) {
-                    event.getHook().editOriginal(tr(event, "counter.import_invalid_payload")).queue();
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.import_invalid_payload"))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                     return;
                 }
 
                 if (counterArray.length() == 0) {
-                    event.getHook().editOriginal(tr(event, "counter.import_empty")).queue();
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.import_empty"))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                     return;
                 }
                 if (currentCount + counterArray.length() > maxLimit) {
-                    event.getHook().editOriginal(tr(event, "counter.import_limit", maxLimit, currentCount, counterArray.length())).queue();
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.import_limit", maxLimit, currentCount, counterArray.length()))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                     return;
                 }
 
@@ -223,13 +246,19 @@ public class Counter extends Command {
                     created++;
                 }
 
-                event.getHook().editOriginal(tr(event, "counter.import_result", created, skipped, premiumSkipped)).queue();
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.success"))
+                        .setDescription(tr(event, "counter.import_result", created, skipped, premiumSkipped));
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
             case "clear": {
                 List<com.bluefoxhost.models.Counter> counters = instance.getCounters(guild);
                 if (counters.isEmpty()) {
-                    event.getHook().editOriginal(tr(event, "counter.clear_empty")).queue();
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "counter.clear_title"))
+                            .setDescription(tr(event, "counter.clear_empty"));
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                     return;
                 }
 
@@ -253,7 +282,11 @@ public class Counter extends Command {
                 break;
             }
             default: {
-                event.getHook().editOriginal(tr(event, "counter.unknown_subcommand")).queue();
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.error"))
+                        .setDescription(tr(event, "counter.unknown_subcommand"))
+                        .setColor(Color.RED);
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
         }
@@ -319,7 +352,11 @@ public class Counter extends Command {
                 break;
             }
             default: {
-                event.getHook().editOriginal(tr(event, "counter.unknown_subcommand")).queue();
+                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                        .setTitle(tr(event, "common.error"))
+                        .setDescription(tr(event, "counter.unknown_subcommand"))
+                        .setColor(Color.RED);
+                event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
         }

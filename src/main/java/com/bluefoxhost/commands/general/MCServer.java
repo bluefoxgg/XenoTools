@@ -12,6 +12,7 @@ import okhttp3.Response;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.awt.Color;
 
 public class MCServer extends Command {
 
@@ -58,7 +59,11 @@ public class MCServer extends Command {
                     .setThumbnail("https://api.mcstatus.io/v2/icon/" + host + ":" + port);
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         } else {
-            event.getHook().editOriginal(tr(event, "mc.failed", host, port)).queue();
+            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "mc.failed", host, port))
+                    .setColor(Color.RED);
+            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         }
     }
 

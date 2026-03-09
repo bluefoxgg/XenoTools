@@ -75,6 +75,7 @@ public final class I18n {
         en.put("counter.list_title", "Counters");
         en.put("counter.list_empty", "This server has no configured counters.");
         en.put("counter.list_item", "Type: **{0}** | Channel: {1}");
+        en.put("counter.backup_title", "Counter Backup");
         en.put("counter.backup_ready", "Backup generated with {0} counters.");
         en.put("counter.import_invalid_payload", "Invalid backup payload. Expected JSON object with a `counters` array.");
         en.put("counter.import_empty", "Backup contains no counters.");
@@ -178,6 +179,7 @@ public final class I18n {
         es.put("counter.list_title", "Contadores");
         es.put("counter.list_empty", "Este servidor no tiene contadores configurados.");
         es.put("counter.list_item", "Tipo: **{0}** | Canal: {1}");
+        es.put("counter.backup_title", "Respaldo de Contadores");
         es.put("counter.backup_ready", "Respaldo generado con {0} contadores.");
         es.put("counter.import_invalid_payload", "Payload de respaldo invalido. Se espera un objeto JSON con un arreglo `counters`.");
         es.put("counter.import_empty", "El respaldo no contiene contadores.");
