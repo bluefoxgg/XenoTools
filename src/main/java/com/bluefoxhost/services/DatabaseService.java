@@ -122,6 +122,10 @@ public class DatabaseService {
         return guild != null && bannedGuilds.containsKey(guild.getId());
     }
 
+    public boolean isGuildBanned(String guildId) {
+        return guildId != null && bannedGuilds.containsKey(guildId);
+    }
+
     public boolean isGuildPremium(Guild guild) {
         return guild != null && isGuildPremium(guild.getId());
     }
@@ -153,8 +157,21 @@ public class DatabaseService {
             return;
         }
 
-        guildRepository.setBanned(guild.getId(), true);
-        bannedGuilds.put(guild.getId(), true);
+        setGuildBanned(guild.getId(), true);
+    }
+
+    public void setGuildBanned(String guildId, boolean banned) {
+        if (guildId == null) {
+            return;
+        }
+
+        ensureGuildRow(guildId);
+        guildRepository.setBanned(guildId, banned);
+        if (banned) {
+            bannedGuilds.put(guildId, true);
+        } else {
+            bannedGuilds.remove(guildId);
+        }
     }
 
     public boolean guildExists(Guild guild) {
@@ -254,6 +271,17 @@ public class DatabaseService {
         }
 
         String language = guildRepository.findLanguage(guild.getId());
+        if (language == null) {
+            return I18n.DEFAULT_LANGUAGE;
+        }
+        return I18n.normalizeLanguage(language);
+    }
+
+    public String getGuildLanguage(String guildId) {
+        if (guildId == null) {
+            return I18n.DEFAULT_LANGUAGE;
+        }
+        String language = guildRepository.findLanguage(guildId);
         if (language == null) {
             return I18n.DEFAULT_LANGUAGE;
         }

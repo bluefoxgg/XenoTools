@@ -38,7 +38,7 @@ public class GuildRepository {
     private static final String SELECT_BANNED_SQL =
             "SELECT guild_id FROM guilds WHERE banned = TRUE";
     private static final String UPDATE_BANNED_SQL =
-            "UPDATE guilds SET banned = TRUE WHERE guild_id = ?";
+            "UPDATE guilds SET banned = ? WHERE guild_id = ?";
 
     private static final String SELECT_LANGUAGE_SQL =
             "SELECT language FROM guilds WHERE guild_id = ?";
@@ -118,11 +118,9 @@ public class GuildRepository {
     }
 
     public void setBanned(String guildId, boolean banned) {
-        if (!banned) {
-            return;
-        }
         try (PreparedStatement stmt = connection.prepareStatement(UPDATE_BANNED_SQL)) {
-            stmt.setString(1, guildId);
+            stmt.setBoolean(1, banned);
+            stmt.setString(2, guildId);
             stmt.executeUpdate();
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "Error banning guild: " + guildId, e);
