@@ -7,10 +7,6 @@ import com.bluefoxhost.util.LogHelper;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
-import java.io.IOException;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.logging.Logger;
 
 public class SlashCommand extends ListenerAdapter {
@@ -19,13 +15,7 @@ public class SlashCommand extends ListenerAdapter {
 
     public SlashCommand(CommandRegistry commandRegistry) {
         this.commandRegistry = commandRegistry;
-        Logger commandLogger = null;
-        try {
-            commandLogger = LogHelper.setupLogger("CommandLog", "command.log");
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-        this.logger = commandLogger;
+        this.logger = LogHelper.getCommandLogger();
     }
 
     @Override
@@ -55,19 +45,9 @@ public class SlashCommand extends ListenerAdapter {
             return;
         }
 
-        if (logger == null) {
-            System.out.println("Logger is null.");
-            return;
-        }
-
-        String user = event.getUser().getName();
+        String user = event.getUser().getName() + " (" + event.getUser().getId() + ")";
         String command = event.getCommandString();
-        String guild = (event.getGuild() != null) ? event.getGuild().getName() : "Direct Message";
-
-        ZoneId cst = ZoneId.of("America/Chicago");
-        ZonedDateTime now = ZonedDateTime.now(cst);
-        String timestamp = now.format(DateTimeFormatter.ofPattern("M/d/yyyy h:mm a 'CST'"));
-
-        logger.info(String.format("[%s] [%s] (%s): %s", timestamp, guild, user, command));
+        String guild = (event.getGuild() != null) ? event.getGuild().getName() + " (" + event.getGuild().getId() + ")" : "Direct Message";
+        logger.info("Slash command | guild=" + guild + " | user=" + user + " | command=" + command);
     }
 }

@@ -2,12 +2,15 @@ package com.bluefoxhost.events;
 
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.PresenceService;
+import com.bluefoxhost.util.LogHelper;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.sql.SQLException;
+import java.util.logging.Logger;
 
 public class GuildJoin extends ListenerAdapter {
+    private static final Logger LOGGER = LogHelper.getLogger(GuildJoin.class);
     private final DatabaseService databaseService;
     private final PresenceService presenceService;
 
@@ -26,8 +29,7 @@ public class GuildJoin extends ListenerAdapter {
                 databaseService.addGuild(event.getGuild().getId());
             }
         } catch (SQLException e) {
-            System.err.println("Error ensuring guild " + event.getGuild().getId() + " is in database");
-            e.printStackTrace();
+            LOGGER.severe("Error ensuring guild in database: " + event.getGuild().getId() + " | " + e.getMessage());
         }
 
         // Check if guild is banned

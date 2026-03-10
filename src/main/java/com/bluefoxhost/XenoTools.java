@@ -9,6 +9,9 @@ import com.bluefoxhost.commands.admin.Premium;
 import com.bluefoxhost.commands.admin.Purge;
 import com.bluefoxhost.commands.admin.Reload;
 import com.bluefoxhost.commands.general.About;
+import com.bluefoxhost.commands.general.Ai;
+import com.bluefoxhost.commands.general.Copilot;
+import com.bluefoxhost.commands.general.Health;
 import com.bluefoxhost.commands.general.Help;
 import com.bluefoxhost.commands.general.IPLookup;
 import com.bluefoxhost.commands.general.Language;
@@ -22,13 +25,16 @@ import com.bluefoxhost.events.GuildJoin;
 import com.bluefoxhost.events.GuildLeave;
 import com.bluefoxhost.events.Ready;
 import com.bluefoxhost.events.SlashCommand;
+import com.bluefoxhost.events.CopilotInteraction;
 import com.bluefoxhost.events.VoiceChannelDelete;
 import com.bluefoxhost.services.CommandRegistry;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
+import com.bluefoxhost.services.AiService;
 import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.PremiumService;
+import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -41,6 +47,7 @@ import javax.security.auth.login.LoginException;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.logging.Logger;
 
 public class XenoTools {
 
@@ -50,9 +57,15 @@ public class XenoTools {
     private static final String MYSQL_PASSWORD_ENV = "MYSQL_PASSWORD";
     private static final String OWNER_USER_ID_ENV = "OWNER_USER_ID";
     private static final String BOT_OWNER_ID_ENV = "BOT_OWNER_ID";
+    private static final String LOG_LEVEL_ENV = "LOG_LEVEL";
+    private static final String LOG_APP_FILE_ENV = "LOG_APP_FILE";
+    private static final String LOG_COMMAND_FILE_ENV = "LOG_COMMAND_FILE";
     private static final Command[] COMMANDS = {
             new Stats(),
             new About(),
+            new Health(),
+            new Ai(),
+            new Copilot(),
             new IPLookup(),
             new Language(),
             new Ping(),
@@ -72,8 +85,14 @@ public class XenoTools {
 
     public static void main(String[] args) throws LoginException, InterruptedException, SQLException, ClassNotFoundException {
         Dotenv dotenv = Dotenv.load();
-        System.out.println("[Startup] Booting XenoTools...");
-        logHeapConfig();
+        LogHelper.initialize(
+                dotenv.get(LOG_LEVEL_ENV, "INFO"),
+                dotenv.get(LOG_APP_FILE_ENV, "app.log"),
+                dotenv.get(LOG_COMMAND_FILE_ENV, "command.log")
+        );
+        Logger logger = LogHelper.getLogger(XenoTools.class);
+        logger.info("Booting XenoTools...");
+        logHeapConfig(logger);
         String token = requireEnv(dotenv, DISCORD_TOKEN_ENV);
         OwnerAlertService.initialize(resolveOwnerUserId(dotenv));
         installGlobalExceptionHandler();
@@ -81,8 +100,9 @@ public class XenoTools {
         CommandRegistry commandRegistry = new CommandRegistry();
         PresenceService presenceService = new PresenceService(databaseService);
         CounterService counterService = new CounterService(databaseService);
+        AiService aiService = new AiService();
         PremiumService premiumService = new PremiumService(databaseService);
-        AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService));
+        AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService, aiService));
 
         JDABuilder builder = createBuilder(token);
         commandRegistry.register(COMMANDS);
@@ -90,15 +110,15 @@ public class XenoTools {
 
         JDA jda = builder.build().awaitReady();
         OwnerAlertService.attachJda(jda);
-        System.out.println("[Startup] Discord connected as " + jda.getSelfUser().getAsTag() + " (" + jda.getSelfUser().getId() + ")");
-        System.out.println("[Startup] Guilds loaded: " + jda.getGuilds().size());
+        logger.info("Discord connected as " + jda.getSelfUser().getAsTag() + " (" + jda.getSelfUser().getId() + ")");
+        logger.info("Guilds loaded: " + jda.getGuilds().size());
         premiumService.initialize();
         presenceService.initialize(jda);
         counterService.initialize(jda);
         Remind.initializeScheduler(jda, databaseService);
         upsertCommands(jda, COMMANDS);
-        System.out.println("[Startup] Commands upserted: " + COMMANDS.length);
-        System.out.println("[Startup] Services initialized successfully");
+        logger.info("Commands upserted: " + COMMANDS.length);
+        logger.info("Services initialized successfully");
     }
 
     private static String requireEnv(Dotenv dotenv, String key) {
@@ -110,7 +130,8 @@ public class XenoTools {
     }
 
     private static DatabaseService initializeDatabase(Dotenv dotenv) throws SQLException, ClassNotFoundException {
-        System.out.println("[Startup] Connecting to database...");
+        Logger logger = LogHelper.getLogger(XenoTools.class);
+        logger.info("Connecting to database...");
         DatabaseService databaseService = new DatabaseService(
                 dotenv.get(MYSQL_URL_ENV),
                 dotenv.get(MYSQL_USERNAME_ENV),
@@ -121,7 +142,7 @@ public class XenoTools {
         databaseService.createCounterUpdateQueueTable();
         databaseService.createRemindersTable();
         databaseService.cacheBannedGuilds();
-        System.out.println("[Startup] Database tables ensured and caches loaded");
+        logger.info("Database tables ensured and caches loaded");
         return databaseService;
     }
 
@@ -144,12 +165,12 @@ public class XenoTools {
         });
     }
 
-    private static void logHeapConfig() {
+    private static void logHeapConfig(Logger logger) {
         long maxHeapMb = Runtime.getRuntime().maxMemory() / 1024L / 1024L;
         long totalHeapMb = Runtime.getRuntime().totalMemory() / 1024L / 1024L;
-        System.out.println("[Startup] JVM heap (max/initial MB): " + maxHeapMb + "/" + totalHeapMb);
+        logger.info("JVM heap (max/initial MB): " + maxHeapMb + "/" + totalHeapMb);
         if (maxHeapMb > 1024L || maxHeapMb == Long.MAX_VALUE / 1024L / 1024L) {
-            System.out.println("[Startup] Consider setting -Xms256m -Xmx768m for predictable memory usage.");
+            logger.warning("Consider setting -Xms256m -Xmx768m for predictable memory usage.");
         }
     }
 
@@ -167,7 +188,7 @@ public class XenoTools {
                 CacheFlag.ROLE_TAGS
         );
         builder.setBulkDeleteSplittingEnabled(false);
-        System.out.println("[Startup] JDA cache policy: MemberCachePolicy.NONE + ChunkingFilter.NONE");
+        LogHelper.getLogger(XenoTools.class).info("JDA cache policy: MemberCachePolicy.NONE + ChunkingFilter.NONE");
         return builder;
     }
 
@@ -185,6 +206,7 @@ public class XenoTools {
         return new ListenerAdapter[]{
                 new Ready(databaseService, presenceService),
                 new SlashCommand(commandRegistry),
+                new CopilotInteraction(),
                 new GuildJoin(databaseService, presenceService),
                 new GuildLeave(presenceService),
                 new VoiceChannelDelete(databaseService)

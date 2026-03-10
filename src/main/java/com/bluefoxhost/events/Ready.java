@@ -2,13 +2,16 @@ package com.bluefoxhost.events;
 
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.PresenceService;
+import com.bluefoxhost.util.LogHelper;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.ReadyEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.sql.SQLException;
+import java.util.logging.Logger;
 
 public class Ready extends ListenerAdapter {
+    private static final Logger LOGGER = LogHelper.getLogger(Ready.class);
     private final DatabaseService databaseService;
     private final PresenceService presenceService;
 
@@ -33,8 +36,7 @@ public class Ready extends ListenerAdapter {
                     databaseService.addGuild(guild.getId());
                 }
             } catch (SQLException e) {
-                System.err.println("Failed to ensure guild with ID " + guild.getId() + " is in database");
-                e.printStackTrace();
+                LOGGER.severe("Failed to ensure guild in database: " + guild.getId() + " | " + e.getMessage());
             }
         }
     }

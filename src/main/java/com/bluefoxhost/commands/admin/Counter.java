@@ -24,7 +24,9 @@ import java.util.concurrent.TimeUnit;
 public class Counter extends Command {
 
     private final Dotenv dotenv = Dotenv.load();
-    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList("members", "roles", "channels", "boosts", "uptime", "bans", "server_age");
+    private static final List<String> VALID_COUNTER_TYPES = Arrays.asList(
+            "members", "roles", "channels", "text_channels", "voice_channels", "boosts", "uptime", "bans", "server_age"
+    );
     private static final List<String> PREMIUM_COUNTER_TYPES = Arrays.asList("uptime", "server_age");
     private static final List<String> GOAL_TYPES = Arrays.asList("members", "boosts");
 
@@ -37,6 +39,8 @@ public class Counter extends Command {
                                                 .addChoice("members", "members")
                                                 .addChoice("roles", "roles")
                                                 .addChoice("channels", "channels")
+                                                .addChoice("text_channels", "text_channels")
+                                                .addChoice("voice_channels", "voice_channels")
                                                 .addChoice("boosts", "boosts")
                                                 .addChoice("uptime", "uptime")
                                                 .addChoice("bans", "bans")
@@ -381,6 +385,12 @@ public class Counter extends Command {
         }
         if ("channels".equals(type)) {
             return tr(event, "counter.prefix.channels") + ": " + guild.getChannels().size();
+        }
+        if ("text_channels".equals(type)) {
+            return tr(event, "counter.prefix.text_channels") + ": " + guild.getTextChannels().size();
+        }
+        if ("voice_channels".equals(type)) {
+            return tr(event, "counter.prefix.voice_channels") + ": " + guild.getVoiceChannels().size();
         }
         if ("boosts".equals(type)) {
             return formatWithGoal(event, instance, guild, "boosts", guild.getBoostCount(), tr(event, "counter.prefix.boosts"));

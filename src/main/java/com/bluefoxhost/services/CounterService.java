@@ -3,6 +3,7 @@ package com.bluefoxhost.services;
 import com.bluefoxhost.models.Counter;
 import com.bluefoxhost.models.CounterUpdateJob;
 import com.bluefoxhost.util.I18n;
+import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
@@ -22,8 +23,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
 
 public class CounterService {
+    private static final Logger LOGGER = LogHelper.getLogger(CounterService.class);
     private final DatabaseService databaseService;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4);
     private final Map<String, Long> channelCooldownUntil = new ConcurrentHashMap<>();
@@ -437,6 +440,12 @@ public class CounterService {
         if ("channels".equals(type)) {
             return I18n.t(language, "counter.prefix.channels") + ": " + guild.getChannels().size();
         }
+        if ("text_channels".equals(type)) {
+            return I18n.t(language, "counter.prefix.text_channels") + ": " + guild.getTextChannels().size();
+        }
+        if ("voice_channels".equals(type)) {
+            return I18n.t(language, "counter.prefix.voice_channels") + ": " + guild.getVoiceChannels().size();
+        }
         if ("boosts".equals(type)) {
             return formatWithGoal(guild, "boosts", guild.getBoostCount(), I18n.t(language, "counter.prefix.boosts"), language);
         }
@@ -539,11 +548,11 @@ public class CounterService {
     }
 
     private void info(String message) {
-        System.out.println("[CounterQueue] " + message);
+        LOGGER.info("[CounterQueue] " + message);
     }
 
     private void warn(String message) {
-        System.out.println("[CounterQueue][WARN] " + message);
+        LOGGER.warning("[CounterQueue][WARN] " + message);
     }
 
     private static final class FailureDecision {
