@@ -31,7 +31,7 @@ public final class I18n {
         en.put("ai.model", "Model");
         en.put("ai.tokens", "Tokens (in/out)");
         en.put("ai.failed", "AI request failed. Please try again in a moment.");
-        en.put("ai.not_configured", "AI is not configured. Set `ANTHROPIC_API_KEY` in your environment.");
+        en.put("ai.not_configured", "AI is not configured. Set `AI_API_KEY` and `AI_API_URL` in your environment.");
         en.put("ai.empty_response", "AI returned an empty response.");
         en.put("ai.invalid_prompt", "Prompt is invalid or too long. Maximum length is {0} characters.");
         en.put("ai.cooldown", "Please wait {0} more second(s) before using AI again.");
@@ -66,8 +66,8 @@ public final class I18n {
         en.put("copilot.announcement.expired", "This announcement session has expired. Run the command again.");
         en.put("copilot.announcement.forbidden", "Only the command author can manage this announcement session.");
         en.put("copilot.announcement.edit_title", "Edit Draft");
-        en.put("copilot.announcement.edit_prompt", "Reply in this channel with the changes you want, and I will regenerate the draft. If needed, mention the bot in your message.");
-        en.put("copilot.announcement.edit_no_content", "I could not read your edit text. Send plain text in this channel and try again. If needed, mention the bot in your message.");
+        en.put("copilot.announcement.edit_prompt", "Reply in this channel with the changes you want, and I will regenerate the draft. If message content is restricted, mention the bot in your edit.");
+        en.put("copilot.announcement.edit_no_content", "I could not read your edit text. Send plain text in this channel and try again. If message content intent is disabled, mention the bot in your message.");
         en.put("copilot.announcement.approve", "Approve");
         en.put("copilot.announcement.deny", "Deny");
         en.put("copilot.announcement.edit", "Edit");
@@ -240,7 +240,7 @@ public final class I18n {
         es.put("ai.model", "Modelo");
         es.put("ai.tokens", "Tokens (in/out)");
         es.put("ai.failed", "La solicitud de IA fallo. Intentalo de nuevo en un momento.");
-        es.put("ai.not_configured", "La IA no esta configurada. Define `ANTHROPIC_API_KEY` en el entorno.");
+        es.put("ai.not_configured", "La IA no esta configurada. Define `AI_API_KEY` y `AI_API_URL` en el entorno.");
         es.put("ai.empty_response", "La IA devolvio una respuesta vacia.");
         es.put("ai.invalid_prompt", "El prompt es invalido o demasiado largo. Longitud maxima: {0} caracteres.");
         es.put("ai.cooldown", "Espera {0} segundo(s) antes de volver a usar IA.");
@@ -275,8 +275,8 @@ public final class I18n {
         es.put("copilot.announcement.expired", "Esta sesion de anuncio expiro. Ejecuta el comando otra vez.");
         es.put("copilot.announcement.forbidden", "Solo quien ejecuto el comando puede gestionar esta sesion.");
         es.put("copilot.announcement.edit_title", "Editar Borrador");
-        es.put("copilot.announcement.edit_prompt", "Responde en este canal con los cambios que quieres y regenerare el borrador. Si hace falta, menciona al bot en tu mensaje.");
-        es.put("copilot.announcement.edit_no_content", "No pude leer tu texto de edicion. Envia texto plano en este canal e intentalo de nuevo. Si hace falta, menciona al bot en tu mensaje.");
+        es.put("copilot.announcement.edit_prompt", "Responde en este canal con los cambios que quieres y regenerare el borrador. Si el contenido de mensajes esta restringido, menciona al bot.");
+        es.put("copilot.announcement.edit_no_content", "No pude leer tu texto de edicion. Envia texto plano en este canal e intentalo de nuevo. Si message content intent esta deshabilitado, menciona al bot.");
         es.put("copilot.announcement.approve", "Aprobar");
         es.put("copilot.announcement.deny", "Denegar");
         es.put("copilot.announcement.edit", "Editar");

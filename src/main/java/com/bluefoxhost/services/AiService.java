@@ -10,12 +10,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 public class AiService {
-    private static final String API_URL = "https://api.anthropic.com/v1/messages";
     private static final MediaType JSON = MediaType.parse("application/json");
 
     private final OkHttpClient httpClient = new OkHttpClient.Builder()
@@ -24,21 +24,32 @@ public class AiService {
             .writeTimeout(30, TimeUnit.SECONDS)
             .build();
     private final String apiKey;
+    private final String apiUrl;
     private final String model;
     private final int maxTokens;
+    private final String systemPromptMode;
+    private final String systemPromptField;
+    private final Map<String, String> extraHeaders;
     private final long cooldownMs;
     private final Map<String, Long> userCooldownUntil = new ConcurrentHashMap<>();
 
     public AiService() {
         Dotenv dotenv = Dotenv.load();
-        this.apiKey = dotenv.get("ANTHROPIC_API_KEY", "");
-        this.model = dotenv.get("ANTHROPIC_MODEL", "claude-sonnet-4-20250514");
-        this.maxTokens = parseInt(dotenv.get("ANTHROPIC_MAX_TOKENS", "512"), 512);
+        this.apiKey = dotenv.get("AI_API_KEY", "");
+        this.apiUrl = dotenv.get("AI_API_URL", "");
+        this.model = dotenv.get("AI_MODEL", "");
+        this.maxTokens = parseInt(dotenv.get("AI_MAX_TOKENS", "512"), 512);
+        this.systemPromptMode = normalizeMode(dotenv.get("AI_SYSTEM_PROMPT_MODE", "message"));
+        this.systemPromptField = normalizeField(dotenv.get("AI_SYSTEM_PROMPT_FIELD", "system"));
+        this.extraHeaders = parseExtraHeaders(dotenv.get("AI_EXTRA_HEADERS", ""));
         this.cooldownMs = TimeUnit.SECONDS.toMillis(parseInt(dotenv.get("AI_COOLDOWN_SECONDS", "15"), 15));
     }
 
     public boolean isConfigured() {
-        return apiKey != null && !apiKey.trim().isEmpty();
+        return apiKey != null
+                && !apiKey.trim().isEmpty()
+                && apiUrl != null
+                && !apiUrl.trim().isEmpty();
     }
 
     public CooldownResult checkCooldown(String userId) {
@@ -64,27 +75,42 @@ public class AiService {
 
     public AiResponse ask(String systemPrompt, String prompt) throws IOException {
         if (!isConfigured()) {
-            throw new IOException("AI API key is not configured");
+            throw new IOException("AI is not configured (missing AI_API_KEY and/or AI_API_URL)");
         }
+
+        JSONArray messages = new JSONArray();
+        boolean hasSystemPrompt = systemPrompt != null && !systemPrompt.trim().isEmpty();
+        if (hasSystemPrompt && "message".equals(systemPromptMode)) {
+            messages.put(new JSONObject()
+                    .put("role", "system")
+                    .put("content", systemPrompt));
+        }
+        messages.put(new JSONObject()
+                .put("role", "user")
+                .put("content", prompt));
 
         JSONObject payload = new JSONObject()
-                .put("model", model)
-                .put("max_tokens", maxTokens)
-                .put("messages", new JSONArray()
-                        .put(new JSONObject()
-                                .put("role", "user")
-                                .put("content", prompt)));
-        if (systemPrompt != null && !systemPrompt.trim().isEmpty()) {
-            payload.put("system", systemPrompt);
+                .put("messages", messages);
+        if (model != null && !model.trim().isEmpty()) {
+            payload.put("model", model);
+        }
+        if (hasSystemPrompt && "field".equals(systemPromptMode)) {
+            payload.put(systemPromptField, systemPrompt);
+        }
+        if (maxTokens > 0) {
+            payload.put("max_tokens", maxTokens);
         }
 
-        Request request = new Request.Builder()
-                .url(API_URL)
+        Request.Builder requestBuilder = new Request.Builder()
+                .url(apiUrl)
+                .addHeader("Authorization", "Bearer " + apiKey)
                 .addHeader("x-api-key", apiKey)
-                .addHeader("anthropic-version", "2023-06-01")
                 .addHeader("content-type", "application/json")
-                .post(RequestBody.create(JSON, payload.toString()))
-                .build();
+                .post(RequestBody.create(JSON, payload.toString()));
+        for (Map.Entry<String, String> header : extraHeaders.entrySet()) {
+            requestBuilder.addHeader(header.getKey(), header.getValue());
+        }
+        Request request = requestBuilder.build();
 
         try (Response response = httpClient.newCall(request).execute()) {
             String body = response.body() == null ? "" : response.body().string();
@@ -93,20 +119,84 @@ public class AiService {
             }
 
             JSONObject json = new JSONObject(body);
-            JSONArray content = json.optJSONArray("content");
-            String text = "";
-            if (content != null && content.length() > 0) {
-                JSONObject first = content.optJSONObject(0);
-                if (first != null) {
-                    text = first.optString("text", "");
-                }
-            }
+            String text = extractResponseText(json);
 
             JSONObject usage = json.optJSONObject("usage");
-            int inputTokens = usage == null ? 0 : usage.optInt("input_tokens");
-            int outputTokens = usage == null ? 0 : usage.optInt("output_tokens");
-            return new AiResponse(text, model, inputTokens, outputTokens);
+            int inputTokens = usage == null
+                    ? 0
+                    : Math.max(usage.optInt("prompt_tokens"), usage.optInt("input_tokens"));
+            int outputTokens = usage == null
+                    ? 0
+                    : Math.max(usage.optInt("completion_tokens"), usage.optInt("output_tokens"));
+
+            return new AiResponse(text, json.optString("model", model), inputTokens, outputTokens);
         }
+    }
+
+    private static String extractResponseText(JSONObject json) {
+        JSONArray choices = json.optJSONArray("choices");
+        if (choices != null && choices.length() > 0) {
+            JSONObject first = choices.optJSONObject(0);
+            if (first != null) {
+                JSONObject message = first.optJSONObject("message");
+                if (message != null) {
+                    String content = extractContent(message.opt("content"));
+                    if (!content.trim().isEmpty()) {
+                        return content;
+                    }
+                }
+                String text = first.optString("text", "");
+                if (!text.trim().isEmpty()) {
+                    return text;
+                }
+            }
+        }
+
+        JSONArray content = json.optJSONArray("content");
+        if (content != null && content.length() > 0) {
+            JSONObject first = content.optJSONObject(0);
+            if (first != null) {
+                String text = first.optString("text", "");
+                if (!text.trim().isEmpty()) {
+                    return text;
+                }
+            }
+        }
+
+        String outputText = json.optString("output_text", "");
+        if (!outputText.trim().isEmpty()) {
+            return outputText;
+        }
+
+        return json.optString("text", "");
+    }
+
+    private static String extractContent(Object content) {
+        if (content == null) {
+            return "";
+        }
+        if (content instanceof String) {
+            return (String) content;
+        }
+        if (content instanceof JSONArray) {
+            JSONArray array = (JSONArray) content;
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject part = array.optJSONObject(i);
+                if (part == null) {
+                    continue;
+                }
+                String text = part.optString("text", "");
+                if (!text.isEmpty()) {
+                    if (builder.length() > 0) {
+                        builder.append("\n");
+                    }
+                    builder.append(text);
+                }
+            }
+            return builder.toString();
+        }
+        return String.valueOf(content);
     }
 
     private static int parseInt(String value, int defaultValue) {
@@ -115,6 +205,51 @@ public class AiService {
         } catch (Exception ignored) {
             return defaultValue;
         }
+    }
+
+    private static String normalizeMode(String value) {
+        if (value == null) {
+            return "message";
+        }
+        String normalized = value.trim().toLowerCase();
+        if ("field".equals(normalized)) {
+            return "field";
+        }
+        return "message";
+    }
+
+    private static String normalizeField(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return "system";
+        }
+        return value.trim();
+    }
+
+    private static Map<String, String> parseExtraHeaders(String rawHeaders) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (rawHeaders == null || rawHeaders.trim().isEmpty()) {
+            return headers;
+        }
+        String[] pairs = rawHeaders.split(";");
+        for (String pair : pairs) {
+            if (pair == null) {
+                continue;
+            }
+            String trimmed = pair.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int separatorIndex = trimmed.indexOf(':');
+            if (separatorIndex <= 0 || separatorIndex >= trimmed.length() - 1) {
+                continue;
+            }
+            String key = trimmed.substring(0, separatorIndex).trim();
+            String value = trimmed.substring(separatorIndex + 1).trim();
+            if (!key.isEmpty() && !value.isEmpty()) {
+                headers.put(key, value);
+            }
+        }
+        return headers;
     }
 
     private static String trim(String value, int maxLength) {
