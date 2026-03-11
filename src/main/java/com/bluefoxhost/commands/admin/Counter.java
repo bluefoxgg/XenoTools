@@ -18,6 +18,9 @@ import org.json.JSONObject;
 
 import java.awt.Color;
 import java.lang.management.ManagementFactory;
+import java.time.OffsetDateTime;
+import java.time.Period;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -481,9 +484,32 @@ public class Counter extends Command {
     }
 
     private static String serverAgeDays(Guild guild) {
-        long ageMillis = System.currentTimeMillis() - guild.getTimeCreated().toInstant().toEpochMilli();
-        long days = TimeUnit.MILLISECONDS.toDays(Math.max(ageMillis, 0));
-        return days + "d";
+        OffsetDateTime createdAt = guild.getTimeCreated().withOffsetSameInstant(ZoneOffset.UTC);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        if (now.isBefore(createdAt)) {
+            return "0d";
+        }
+        Period age = Period.between(createdAt.toLocalDate(), now.toLocalDate());
+        int years = age.getYears();
+        int months = age.getMonths();
+        int days = age.getDays();
+        StringBuilder value = new StringBuilder();
+        if (years > 0) {
+            value.append(years).append("y");
+        }
+        if (months > 0) {
+            if (value.length() > 0) {
+                value.append(' ');
+            }
+            value.append(months).append("m");
+        }
+        if (days > 0 || value.length() == 0) {
+            if (value.length() > 0) {
+                value.append(' ');
+            }
+            value.append(days).append("d");
+        }
+        return value.toString();
     }
 
     private String formatWithGoal(SlashCommandEvent event, DatabaseService instance, Guild guild, String type, int current, String label) {

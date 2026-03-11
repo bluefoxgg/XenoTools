@@ -139,8 +139,11 @@ public class Ownership extends Command {
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "ownership.counter_queue_title"))
+                .setDescription(tr(event, "ownership.counter_queue_runtime_note"))
                 .setField(tr(event, "ownership.counter_queue_pending"), String.valueOf(status.getPending()), true)
                 .setField(tr(event, "ownership.counter_queue_processing"), String.valueOf(status.getProcessing()), true)
+                .setField(tr(event, "ownership.counter_queue_started_at"), formatUtc(status.getStartedAtMs()), true)
+                .setField(tr(event, "ownership.counter_queue_uptime"), formatDuration(status.getUptimeMs()), true)
                 .setField(tr(event, "ownership.counter_queue_tokens"), String.format("%.2f", status.getTokens()), true)
                 .setField(tr(event, "ownership.counter_queue_retry_pressure"), String.format("%.2f", status.getRetryPressure()), true)
                 .setField(tr(event, "ownership.counter_queue_scanned"), String.valueOf(status.getScanned()), true)
@@ -255,5 +258,14 @@ public class Ownership extends Command {
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'");
         format.setTimeZone(TimeZone.getTimeZone("UTC"));
         return format.format(new Date(millis));
+    }
+
+    private static String formatDuration(long millis) {
+        long totalSeconds = Math.max(0L, millis / 1000L);
+        long days = totalSeconds / 86400L;
+        long hours = (totalSeconds % 86400L) / 3600L;
+        long minutes = (totalSeconds % 3600L) / 60L;
+        long seconds = totalSeconds % 60L;
+        return days + "d " + hours + "h " + minutes + "m " + seconds + "s";
     }
 }

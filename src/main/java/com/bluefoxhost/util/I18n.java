@@ -175,8 +175,11 @@ public final class I18n {
         en.put("ownership.guild_list_premium", "Premium");
         en.put("ownership.guild_list_empty", "No guilds found.");
         en.put("ownership.counter_queue_title", "Counter Queue Status");
+        en.put("ownership.counter_queue_runtime_note", "Pending/Processing are persisted queue counts. Other metrics are runtime-only since process start.");
         en.put("ownership.counter_queue_pending", "Pending");
         en.put("ownership.counter_queue_processing", "Processing");
+        en.put("ownership.counter_queue_started_at", "Started (UTC)");
+        en.put("ownership.counter_queue_uptime", "Uptime");
         en.put("ownership.counter_queue_tokens", "Global Tokens");
         en.put("ownership.counter_queue_retry_pressure", "Retry Pressure");
         en.put("ownership.counter_queue_scanned", "Scanned");
@@ -385,8 +388,11 @@ public final class I18n {
         es.put("ownership.guild_list_premium", "Premium");
         es.put("ownership.guild_list_empty", "No se encontraron servidores.");
         es.put("ownership.counter_queue_title", "Estado de Cola de Contadores");
+        es.put("ownership.counter_queue_runtime_note", "Pendientes/Procesando son conteos persistidos en la cola. Las demas metricas son solo de runtime desde el inicio del proceso.");
         es.put("ownership.counter_queue_pending", "Pendientes");
         es.put("ownership.counter_queue_processing", "Procesando");
+        es.put("ownership.counter_queue_started_at", "Inicio (UTC)");
+        es.put("ownership.counter_queue_uptime", "Tiempo activo");
         es.put("ownership.counter_queue_tokens", "Tokens Globales");
         es.put("ownership.counter_queue_retry_pressure", "Presion de Reintentos");
         es.put("ownership.counter_queue_scanned", "Escaneados");

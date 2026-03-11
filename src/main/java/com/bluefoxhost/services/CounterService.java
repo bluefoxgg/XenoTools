@@ -14,6 +14,9 @@ import net.dv8tion.jda.api.requests.ErrorResponse;
 import net.dv8tion.jda.api.requests.Response;
 
 import java.lang.management.ManagementFactory;
+import java.time.OffsetDateTime;
+import java.time.Period;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -48,6 +51,7 @@ public class CounterService {
     private final long cacheCleanupIntervalMs;
     private final int cooldownMaxEntries;
     private final long banCountCacheTtlMs;
+    private final long startedAtMs = System.currentTimeMillis();
 
     private final String workerId = "counter-worker-" + UUID.randomUUID();
 
@@ -126,6 +130,7 @@ public class CounterService {
     }
 
     public QueueStatus queueStatus() {
+        long now = System.currentTimeMillis();
         return new QueueStatus(
                 databaseService.pendingCounterUpdateJobCount(),
                 databaseService.processingCounterUpdateJobCount(),
@@ -139,7 +144,9 @@ public class CounterService {
                 globalTokens,
                 workerId,
                 channelCooldownUntil.size(),
-                banCountCache.size()
+                banCountCache.size(),
+                startedAtMs,
+                Math.max(0L, now - startedAtMs)
         );
     }
 
@@ -505,9 +512,32 @@ public class CounterService {
     }
 
     private static String serverAgeDays(Guild guild) {
-        long ageMillis = System.currentTimeMillis() - guild.getTimeCreated().toInstant().toEpochMilli();
-        long days = TimeUnit.MILLISECONDS.toDays(Math.max(ageMillis, 0));
-        return days + "d";
+        OffsetDateTime createdAt = guild.getTimeCreated().withOffsetSameInstant(ZoneOffset.UTC);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        if (now.isBefore(createdAt)) {
+            return "0d";
+        }
+        Period age = Period.between(createdAt.toLocalDate(), now.toLocalDate());
+        int years = age.getYears();
+        int months = age.getMonths();
+        int days = age.getDays();
+        StringBuilder value = new StringBuilder();
+        if (years > 0) {
+            value.append(years).append("y");
+        }
+        if (months > 0) {
+            if (value.length() > 0) {
+                value.append(' ');
+            }
+            value.append(months).append("m");
+        }
+        if (days > 0 || value.length() == 0) {
+            if (value.length() > 0) {
+                value.append(' ');
+            }
+            value.append(days).append("d");
+        }
+        return value.toString();
     }
 
     private static int parseInt(Dotenv dotenv, String key, int defaultValue) {
@@ -596,6 +626,8 @@ public class CounterService {
         private final String workerId;
         private final int cooldownCacheSize;
         private final int banCacheSize;
+        private final long startedAtMs;
+        private final long uptimeMs;
 
         public QueueStatus(
                 int pending,
@@ -610,7 +642,9 @@ public class CounterService {
                 double tokens,
                 String workerId,
                 int cooldownCacheSize,
-                int banCacheSize
+                int banCacheSize,
+                long startedAtMs,
+                long uptimeMs
         ) {
             this.pending = pending;
             this.processing = processing;
@@ -625,6 +659,8 @@ public class CounterService {
             this.workerId = workerId;
             this.cooldownCacheSize = cooldownCacheSize;
             this.banCacheSize = banCacheSize;
+            this.startedAtMs = startedAtMs;
+            this.uptimeMs = uptimeMs;
         }
 
         public int getPending() {
@@ -677,6 +713,14 @@ public class CounterService {
 
         public int getBanCacheSize() {
             return banCacheSize;
+        }
+
+        public long getStartedAtMs() {
+            return startedAtMs;
+        }
+
+        public long getUptimeMs() {
+            return uptimeMs;
         }
     }
 }
