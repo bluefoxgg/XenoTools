@@ -9,7 +9,7 @@ import com.bluefoxhost.services.db.GuildRepository;
 import com.bluefoxhost.services.db.ReminderRepository;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.VoiceChannel;
+import net.dv8tion.jda.api.entities.GuildChannel;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -56,14 +56,14 @@ public class DatabaseService {
         reminderRepository.createTable();
     }
 
-    public void createCounter(Guild guild, String type, VoiceChannel channel) {
+    public void createCounter(Guild guild, String type, GuildChannel channel, String channelKind) {
         if (guild == null || channel == null || type == null) {
             return;
         }
-        counterRepository.insert(guild.getId(), type, channel.getId());
+        counterRepository.insert(guild.getId(), type, channel.getId(), channelKind);
     }
 
-    public void removeCounter(Guild guild, VoiceChannel channel) {
+    public void removeCounter(Guild guild, GuildChannel channel) {
         if (guild == null || channel == null) {
             return;
         }
@@ -77,11 +77,11 @@ public class DatabaseService {
         counterRepository.delete(guild.getId(), channelId);
     }
 
-    public Counter getCounter(VoiceChannel channel) {
-        if (channel == null) {
+    public Counter getCounter(String channelId) {
+        if (channelId == null) {
             return null;
         }
-        return counterRepository.findByChannelId(channel.getId());
+        return counterRepository.findByChannelId(channelId);
     }
 
     public List<Counter> getCounters(Guild guild) {

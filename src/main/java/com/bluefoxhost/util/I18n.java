@@ -111,7 +111,7 @@ public final class I18n {
         en.put("counter.limit_free", "You have reached the maximum amount of counters for this server. To access more counters, you can upgrade to our premium plan, which allows for up to {0} counters.");
         en.put("counter.limit_premium", "You have reached the maximum amount of counters for this server.");
         en.put("counter.created_title", "Counter Created");
-        en.put("counter.created_desc", "A new counter has been created. This counter voice channel will update every 10 minutes approximately.");
+        en.put("counter.created_desc", "A new counter has been created using a **{0}** channel. It will update approximately every 10 minutes.");
         en.put("counter.prefix.members", "Members");
         en.put("counter.prefix.roles", "Roles");
         en.put("counter.prefix.channels", "Channels");
@@ -123,7 +123,7 @@ public final class I18n {
         en.put("counter.prefix.server_age", "Server Age");
         en.put("counter.list_title", "Counters");
         en.put("counter.list_empty", "This server has no configured counters.");
-        en.put("counter.list_item", "Type: **{0}** | Channel: {1}");
+        en.put("counter.list_item", "Type: **{0}** | Channel: {1} | Kind: `{2}`");
         en.put("counter.backup_title", "Counter Backup");
         en.put("counter.backup_ready", "Backup generated with {0} counters.");
         en.put("counter.import_invalid_payload", "Invalid backup payload. Expected JSON object with a `counters` array.");
@@ -134,6 +134,7 @@ public final class I18n {
         en.put("counter.clear_result", "Removed {0} counters from this server.");
         en.put("counter.clear_empty", "There are no counters to clear.");
         en.put("counter.type_invalid", "Invalid counter type: {0}");
+        en.put("counter.channel_kind_invalid", "Invalid channel kind: {0}");
         en.put("counter.premium_required", "Counter type `{0}` requires premium.");
         en.put("counter.goal_invalid", "Goal type/target is invalid. Supported goal types: `members`, `boosts`; target must be >= 1.");
         en.put("counter.goal_set", "Set goal for `{0}` to **{1}**.");
@@ -320,7 +321,7 @@ public final class I18n {
         es.put("counter.limit_free", "Has alcanzado la cantidad maxima de contadores para este servidor. Para tener mas contadores, puedes actualizar al plan premium, que permite hasta {0} contadores.");
         es.put("counter.limit_premium", "Has alcanzado la cantidad maxima de contadores para este servidor.");
         es.put("counter.created_title", "Contador Creado");
-        es.put("counter.created_desc", "Se ha creado un nuevo contador. Este canal de voz se actualizara aproximadamente cada 10 minutos.");
+        es.put("counter.created_desc", "Se ha creado un nuevo contador usando un canal **{0}**. Se actualizara aproximadamente cada 10 minutos.");
         es.put("counter.prefix.members", "Miembros");
         es.put("counter.prefix.roles", "Roles");
         es.put("counter.prefix.channels", "Canales");
@@ -332,7 +333,7 @@ public final class I18n {
         es.put("counter.prefix.server_age", "Edad del Servidor");
         es.put("counter.list_title", "Contadores");
         es.put("counter.list_empty", "Este servidor no tiene contadores configurados.");
-        es.put("counter.list_item", "Tipo: **{0}** | Canal: {1}");
+        es.put("counter.list_item", "Tipo: **{0}** | Canal: {1} | Clase: `{2}`");
         es.put("counter.backup_title", "Respaldo de Contadores");
         es.put("counter.backup_ready", "Respaldo generado con {0} contadores.");
         es.put("counter.import_invalid_payload", "Payload de respaldo invalido. Se espera un objeto JSON con un arreglo `counters`.");
@@ -343,6 +344,7 @@ public final class I18n {
         es.put("counter.clear_result", "Se eliminaron {0} contadores de este servidor.");
         es.put("counter.clear_empty", "No hay contadores para eliminar.");
         es.put("counter.type_invalid", "Tipo de contador invalido: {0}");
+        es.put("counter.channel_kind_invalid", "Tipo de canal invalido: {0}");
         es.put("counter.premium_required", "El tipo de contador `{0}` requiere premium.");
         es.put("counter.goal_invalid", "Tipo/objetivo de meta invalido. Tipos compatibles: `members`, `boosts`; el objetivo debe ser >= 1.");
         es.put("counter.goal_set", "Meta para `{0}` establecida en **{1}**.");

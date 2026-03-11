@@ -7,7 +7,7 @@ import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.VoiceChannel;
+import net.dv8tion.jda.api.entities.GuildChannel;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.exceptions.RateLimitedException;
 import net.dv8tion.jda.api.requests.ErrorResponse;
@@ -156,23 +156,25 @@ public class CounterService {
             for (Counter counter : counters) {
                 metricScanned++;
                 scannedInRun++;
-                VoiceChannel voiceChannel = jda.getVoiceChannelById(counter.getChannelId());
-                if (voiceChannel == null) {
-                    Guild guild = jda.getGuildById(counter.getGuildId());
-                    if (guild != null) {
-                        databaseService.removeCounter(guild, counter.getChannelId());
-                    }
+                Guild guild = jda.getGuildById(counter.getGuildId());
+                if (guild == null) {
+                    databaseService.removeCounterUpdateJobByChannel(counter.getChannelId());
+                    continue;
+                }
+                GuildChannel guildChannel = guild.getGuildChannelById(counter.getChannelId());
+                if (guildChannel == null) {
+                    databaseService.removeCounter(guild, counter.getChannelId());
                     databaseService.removeCounterUpdateJobByChannel(counter.getChannelId());
                     continue;
                 }
 
-                String desiredName = desiredName(voiceChannel, counter.getType());
+                String desiredName = desiredName(guild, counter.getType());
                 if (desiredName == null || desiredName.trim().isEmpty()) {
                     continue;
                 }
 
-                String channelId = voiceChannel.getId();
-                if (desiredName.equals(voiceChannel.getName())) {
+                String channelId = guildChannel.getId();
+                if (desiredName.equals(guildChannel.getName())) {
                     metricNoop++;
                     noopInRun++;
                     databaseService.removeCounterUpdateJobByChannel(channelId);
@@ -240,18 +242,22 @@ public class CounterService {
             return;
         }
 
-        final VoiceChannel voiceChannel = jda.getVoiceChannelById(job.getChannelId());
-        if (voiceChannel == null) {
-            Guild guild = jda.getGuildById(job.getGuildId());
-            if (guild != null) {
-                databaseService.removeCounter(guild, job.getChannelId());
-            }
+        final Guild guild = jda.getGuildById(job.getGuildId());
+        if (guild == null) {
             databaseService.completeCounterUpdateJob(job.getId());
             metricDropped++;
             return;
         }
 
-        if (job.getDesiredName().equals(voiceChannel.getName())) {
+        final GuildChannel guildChannel = guild.getGuildChannelById(job.getChannelId());
+        if (guildChannel == null) {
+            databaseService.removeCounter(guild, job.getChannelId());
+            databaseService.completeCounterUpdateJob(job.getId());
+            metricDropped++;
+            return;
+        }
+
+        if (job.getDesiredName().equals(guildChannel.getName())) {
             databaseService.completeCounterUpdateJob(job.getId());
             metricNoop++;
             return;
@@ -262,7 +268,7 @@ public class CounterService {
             cleanupCaches();
         }
 
-        voiceChannel.getManager().setName(job.getDesiredName()).queue(
+        guildChannel.getManager().setName(job.getDesiredName()).queue(
                 success -> {
                     databaseService.completeCounterUpdateJob(job.getId());
                     metricApplied++;
@@ -427,8 +433,7 @@ public class CounterService {
         return (long) (Math.random() * scanIntervalMs);
     }
 
-    private String desiredName(VoiceChannel voiceChannel, String type) {
-        Guild guild = voiceChannel.getGuild();
+    private String desiredName(Guild guild, String type) {
         String language = databaseService.getGuildLanguage(guild);
 
         if ("members".equals(type)) {

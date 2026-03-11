@@ -4,11 +4,17 @@ public class Counter {
     private String type;
     private String channelId;
     private String guildId;
+    private String channelKind;
 
     public Counter(String type, String channelId, String guildId) {
+        this(type, channelId, guildId, "voice");
+    }
+
+    public Counter(String type, String channelId, String guildId, String channelKind) {
         this.type = type;
         this.channelId = channelId;
         this.guildId = guildId;
+        this.channelKind = channelKind == null || channelKind.trim().isEmpty() ? "voice" : channelKind;
     }
 
     public void setType(String type) {
@@ -33,5 +39,13 @@ public class Counter {
 
     public String getGuildId() {
         return this.guildId;
+    }
+
+    public void setChannelKind(String channelKind) {
+        this.channelKind = channelKind;
+    }
+
+    public String getChannelKind() {
+        return this.channelKind;
     }
 }

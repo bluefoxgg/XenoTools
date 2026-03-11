@@ -5,13 +5,14 @@ import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.VoiceChannel;
+import net.dv8tion.jda.api.entities.GuildChannel;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandGroupData;
+import net.dv8tion.jda.api.requests.restaction.ChannelAction;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -26,6 +27,9 @@ public class Counter extends Command {
     private final Dotenv dotenv = Dotenv.load();
     private static final List<String> VALID_COUNTER_TYPES = Arrays.asList(
             "members", "roles", "channels", "text_channels", "voice_channels", "boosts", "uptime", "bans", "server_age"
+    );
+    private static final List<String> VALID_CHANNEL_KINDS = Arrays.asList(
+            "voice", "text", "category", "announcement", "stage"
     );
     private static final List<String> PREMIUM_COUNTER_TYPES = Arrays.asList("uptime", "server_age");
     private static final List<String> GOAL_TYPES = Arrays.asList("members", "boosts");
@@ -44,7 +48,13 @@ public class Counter extends Command {
                                                 .addChoice("boosts", "boosts")
                                                 .addChoice("uptime", "uptime")
                                                 .addChoice("bans", "bans")
-                                                .addChoice("server_age", "server_age")
+                                                .addChoice("server_age", "server_age"),
+                                        new OptionData(OptionType.STRING, "channel_kind", "Counter channel kind", false)
+                                                .addChoice("voice (recommended)", "voice")
+                                                .addChoice("text", "text")
+                                                .addChoice("category", "category")
+                                                .addChoice("announcement", "announcement")
+                                                .addChoice("stage", "stage")
                                 ),
                         new SubcommandData("list", "List existing counters"),
                         new SubcommandData("backup", "Export counters as JSON"),
@@ -135,11 +145,22 @@ public class Counter extends Command {
                     event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                     return;
                 }
-                createCounterChannel(event, instance, guild, type);
+                String channelKind = event.getOption("channel_kind") == null
+                        ? "voice"
+                        : event.getOption("channel_kind").getAsString();
+                if (!VALID_CHANNEL_KINDS.contains(channelKind)) {
+                    CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                            .setTitle(tr(event, "common.error"))
+                            .setDescription(tr(event, "counter.channel_kind_invalid", channelKind))
+                            .setColor(Color.RED);
+                    event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+                    return;
+                }
+                createCounterChannel(event, instance, guild, type, channelKind);
 
                 CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                         .setTitle(tr(event, "counter.created_title"))
-                        .setDescription(tr(event, "counter.created_desc"));
+                        .setDescription(tr(event, "counter.created_desc", channelKind));
                 event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
                 break;
             }
@@ -155,9 +176,15 @@ public class Counter extends Command {
 
                 StringBuilder description = new StringBuilder();
                 for (com.bluefoxhost.models.Counter counter : counters) {
-                    VoiceChannel voiceChannel = guild.getVoiceChannelById(counter.getChannelId());
-                    String channelLabel = voiceChannel == null ? "#" + counter.getChannelId() : voiceChannel.getAsMention();
-                    description.append(tr(event, "counter.list_item", counter.getType(), channelLabel)).append("\n");
+                    GuildChannel guildChannel = guild.getGuildChannelById(counter.getChannelId());
+                    String channelLabel = guildChannel == null ? "#" + counter.getChannelId() : guildChannel.getAsMention();
+                    description.append(tr(
+                            event,
+                            "counter.list_item",
+                            counter.getType(),
+                            channelLabel,
+                            counter.getChannelKind()
+                    )).append("\n");
                 }
 
                 CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
@@ -171,7 +198,9 @@ public class Counter extends Command {
                 JSONObject payload = new JSONObject();
                 JSONArray counterArray = new JSONArray();
                 for (com.bluefoxhost.models.Counter counter : counters) {
-                    counterArray.put(new JSONObject().put("type", counter.getType()));
+                    counterArray.put(new JSONObject()
+                            .put("type", counter.getType())
+                            .put("channel_kind", counter.getChannelKind()));
                 }
                 payload.put("version", 1);
                 payload.put("counters", counterArray);
@@ -242,11 +271,16 @@ public class Counter extends Command {
                         skipped++;
                         continue;
                     }
+                    String channelKind = item.optString("channel_kind", "voice");
+                    if (!VALID_CHANNEL_KINDS.contains(channelKind)) {
+                        skipped++;
+                        continue;
+                    }
                     if (!instance.isGuildPremium(guild) && PREMIUM_COUNTER_TYPES.contains(type)) {
                         premiumSkipped++;
                         continue;
                     }
-                    createCounterChannel(event, instance, guild, type);
+                    createCounterChannel(event, instance, guild, type, channelKind);
                     created++;
                 }
 
@@ -268,9 +302,9 @@ public class Counter extends Command {
 
                 int removed = 0;
                 for (com.bluefoxhost.models.Counter counter : counters) {
-                    VoiceChannel voiceChannel = guild.getVoiceChannelById(counter.getChannelId());
-                    if (voiceChannel != null) {
-                        voiceChannel.delete().queue(
+                    GuildChannel guildChannel = guild.getGuildChannelById(counter.getChannelId());
+                    if (guildChannel != null) {
+                        guildChannel.delete().queue(
                                 success -> {},
                                 failure -> {}
                         );
@@ -366,14 +400,37 @@ public class Counter extends Command {
         }
     }
 
-    private void createCounterChannel(SlashCommandEvent event, DatabaseService instance, Guild guild, String type) {
-        guild.createVoiceChannel(channelName(event, instance, guild, type)).queue(newVoiceChannel -> {
+    private void createCounterChannel(
+            SlashCommandEvent event,
+            DatabaseService instance,
+            Guild guild,
+            String type,
+            String channelKind
+    ) {
+        ChannelAction<? extends GuildChannel> channelAction = buildChannelAction(guild, channelName(event, instance, guild, type), channelKind);
+        channelAction.queue(newChannel -> {
             try {
-                instance.createCounter(guild, type, newVoiceChannel);
+                instance.createCounter(guild, type, newChannel, channelKind);
             } catch (Exception e) {
                 e.printStackTrace();
             }
         });
+    }
+
+    private ChannelAction<? extends GuildChannel> buildChannelAction(Guild guild, String name, String channelKind) {
+        if ("text".equals(channelKind)) {
+            return guild.createTextChannel(name);
+        }
+        if ("category".equals(channelKind)) {
+            return guild.createCategory(name);
+        }
+        if ("announcement".equals(channelKind)) {
+            return guild.createTextChannel(name).setNews(true);
+        }
+        if ("stage".equals(channelKind)) {
+            return guild.createStageChannel(name);
+        }
+        return guild.createVoiceChannel(name);
     }
 
     private String channelName(SlashCommandEvent event, DatabaseService instance, Guild guild, String type) {
