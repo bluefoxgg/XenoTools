@@ -6,6 +6,7 @@ import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.AiService;
+import com.bluefoxhost.services.discord.DiscordClient;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
@@ -59,6 +60,10 @@ public abstract class Command extends ListenerAdapter {
 
     protected AiService ai() {
         return AppContextHolder.get().aiService();
+    }
+
+    protected DiscordClient discord() {
+        return AppContextHolder.get().discordClient();
     }
 
     public abstract void execute(SlashCommandEvent event);

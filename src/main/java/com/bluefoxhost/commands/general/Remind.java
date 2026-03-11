@@ -3,10 +3,9 @@ package com.bluefoxhost.commands.general;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.models.Reminder;
 import com.bluefoxhost.services.DatabaseService;
+import com.bluefoxhost.services.discord.DiscordClient;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.I18n;
-import net.dv8tion.jda.api.JDA;
-import net.dv8tion.jda.api.entities.GuildChannel;
 import net.dv8tion.jda.api.entities.MessageChannel;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
@@ -21,19 +20,21 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.UUID;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public class Remind extends Command {
     private static final int MIN_VALUE = 1;
     private static final long MAX_DELAY_MINUTES = 525600L;
+    private static final long CLAIM_INTERVAL_SECONDS = 5L;
+    private static final long CLAIM_TTL_MS = 30000L;
+    private static final int CLAIM_BATCH_SIZE = 25;
     private static final ScheduledExecutorService REMINDER_SCHEDULER = Executors.newSingleThreadScheduledExecutor();
-    private static final Map<Long, ScheduledFuture<?>> SCHEDULED_REMINDERS = new ConcurrentHashMap<>();
+    private static final String REMINDER_WORKER_ID = "reminder-worker-" + UUID.randomUUID();
+    private static volatile boolean schedulerStarted = false;
     private static final DateTimeFormatter INPUT_DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final DateTimeFormatter UTC_DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
             .withZone(ZoneOffset.UTC);
@@ -64,11 +65,17 @@ public class Remind extends Command {
                 ));
     }
 
-    public static void initializeScheduler(JDA jda, DatabaseService databaseService) {
-        List<Reminder> reminders = databaseService.getReminders();
-        for (Reminder reminder : reminders) {
-            scheduleReminder(jda, databaseService, reminder);
+    public static void initializeScheduler(DiscordClient discordClient, DatabaseService databaseService) {
+        if (schedulerStarted) {
+            return;
         }
+        schedulerStarted = true;
+        REMINDER_SCHEDULER.scheduleWithFixedDelay(
+                () -> dispatchDueReminders(discordClient, databaseService),
+                1L,
+                CLAIM_INTERVAL_SECONDS,
+                TimeUnit.SECONDS
+        );
     }
 
     @Override
@@ -188,6 +195,7 @@ public class Remind extends Command {
         String language = language(event);
         long reminderId = database().createReminder(
                 event.getUser().getId(),
+                event.getGuild() == null ? null : event.getGuild().getId(),
                 channel.getId(),
                 message,
                 triggerAt.toEpochMilli(),
@@ -210,15 +218,6 @@ public class Remind extends Command {
                 .setField(tr(event, "remind.trigger_utc_field"), UTC_DATE_TIME_FORMAT.format(triggerAt), false);
         event.replyEmbeds(createdEmbed.build()).setEphemeral(true).queue();
 
-        Reminder reminder = new Reminder(
-                reminderId,
-                event.getUser().getId(),
-                channel.getId(),
-                message,
-                triggerAt.toEpochMilli(),
-                language
-        );
-        scheduleReminder(event.getJDA(), database(), reminder);
     }
 
     private void listReminders(SlashCommandEvent event) {
@@ -269,31 +268,33 @@ public class Remind extends Command {
             return;
         }
 
-        ScheduledFuture<?> future = SCHEDULED_REMINDERS.remove(reminderId);
-        if (future != null) {
-            future.cancel(false);
-        }
-
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "common.success"))
                 .setDescription(tr(event, "remind.delete_success", reminderId));
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 
-    private static void scheduleReminder(JDA jda, DatabaseService databaseService, Reminder reminder) {
-        ScheduledFuture<?> existing = SCHEDULED_REMINDERS.get(reminder.getId());
-        if (existing != null && !existing.isDone()) {
-            return;
+    private static void dispatchDueReminders(DiscordClient discordClient, DatabaseService databaseService) {
+        try {
+            databaseService.pruneStaleReminderClaims();
+            long now = System.currentTimeMillis();
+            long lockUntil = now + CLAIM_TTL_MS;
+            List<Reminder> due = databaseService.claimDueReminders(REMINDER_WORKER_ID, now, lockUntil, CLAIM_BATCH_SIZE);
+            for (Reminder reminder : due) {
+                fireReminder(discordClient, databaseService, reminder);
+            }
+        } catch (Exception ignored) {
+            // best effort background loop
         }
-
-        long delayMillis = Math.max(0L, reminder.getTriggerAt() - System.currentTimeMillis());
-        ScheduledFuture<?> future = REMINDER_SCHEDULER.schedule(() -> fireReminder(jda, databaseService, reminder), delayMillis, TimeUnit.MILLISECONDS);
-        SCHEDULED_REMINDERS.put(reminder.getId(), future);
     }
 
-    private static void fireReminder(JDA jda, DatabaseService databaseService, Reminder reminder) {
+    private static void fireReminder(DiscordClient discordClient, DatabaseService databaseService, Reminder reminder) {
         try {
-            GuildChannel guildChannel = jda.getGuildChannelById(reminder.getChannelId());
+            if (reminder.getGuildId() != null && !discordClient.ownsGuild(reminder.getGuildId())) {
+                databaseService.releaseReminderClaim(reminder.getId());
+                return;
+            }
+            Object guildChannel = discordClient.getGuildChannelById(reminder.getChannelId());
             if (!(guildChannel instanceof MessageChannel)) {
                 databaseService.deleteReminder(reminder.getId());
                 return;
@@ -308,27 +309,25 @@ public class Remind extends Command {
                     .setField(I18n.t(reminder.getLanguage(), "remind.trigger_utc_field"), UTC_DATE_TIME_FORMAT.format(Instant.ofEpochMilli(reminder.getTriggerAt())), false);
             channel.sendMessage(userMention).setEmbeds(reminderEmbed.build()).queue(
                     success -> {
-                        sendReminderDirectMessage(jda, reminder, reminderEmbed);
+                        sendReminderDirectMessage(discordClient, reminder, reminderEmbed);
                         databaseService.deleteReminder(reminder.getId());
                     },
                     failure -> {
-                        sendReminderDirectMessage(jda, reminder, reminderEmbed);
+                        sendReminderDirectMessage(discordClient, reminder, reminderEmbed);
                         databaseService.deleteReminder(reminder.getId());
                     }
             );
         } catch (Exception ignored) {
             databaseService.deleteReminder(reminder.getId());
-        } finally {
-            SCHEDULED_REMINDERS.remove(reminder.getId());
         }
     }
 
-    private static void sendReminderDirectMessage(JDA jda, Reminder reminder, CustomEmbedBuilder embedBuilder) {
+    private static void sendReminderDirectMessage(DiscordClient discordClient, Reminder reminder, CustomEmbedBuilder embedBuilder) {
         try {
-            if (jda.getUserById(reminder.getUserId()) == null) {
+            if (discordClient.getUserById(reminder.getUserId()) == null) {
                 return;
             }
-            jda.getUserById(reminder.getUserId())
+            discordClient.getUserById(reminder.getUserId())
                     .openPrivateChannel()
                     .queue(
                             privateChannel -> privateChannel.sendMessageEmbeds(embedBuilder.build()).queue(

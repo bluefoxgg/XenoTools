@@ -168,8 +168,9 @@ public class CounterUpdateQueueRepository {
                         "ORDER BY next_attempt_at ASC, priority DESC";
 
         List<CounterUpdateJob> jobs = new ArrayList<>();
+        boolean autoCommit = true;
         try {
-            boolean autoCommit = connection.getAutoCommit();
+            autoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             try (PreparedStatement claimStmt = connection.prepareStatement(claimSql)) {
                 claimStmt.setLong(1, now);
@@ -200,13 +201,17 @@ public class CounterUpdateQueueRepository {
             }
 
             connection.commit();
-            connection.setAutoCommit(autoCommit);
         } catch (SQLException e) {
             try {
                 connection.rollback();
             } catch (SQLException ignored) {
             }
             LOGGER.log(Level.SEVERE, "Error claiming counter update jobs", e);
+        } finally {
+            try {
+                connection.setAutoCommit(autoCommit);
+            } catch (SQLException ignored) {
+            }
         }
         return jobs;
     }

@@ -1,8 +1,9 @@
 package com.bluefoxhost.services;
 
 import com.bluefoxhost.util.AppInfo;
-import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Activity;
+import com.bluefoxhost.services.discord.DiscordClient;
+import net.dv8tion.jda.api.entities.Guild;
 
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -17,14 +18,14 @@ public class PresenceService {
     private final AtomicInteger rotationIndex = new AtomicInteger(0);
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final Object lock = new Object();
-    private JDA jda;
+    private DiscordClient discordClient;
 
     public PresenceService(DatabaseService databaseService) {
         this.databaseService = databaseService;
     }
 
-    public void initialize(JDA jdaInstance) {
-        this.jda = jdaInstance;
+    public void initialize(DiscordClient discordClient) {
+        this.discordClient = discordClient;
         scheduler.scheduleAtFixedRate(this::updateStatus, 0, PRESENCE_UPDATE_SECONDS, TimeUnit.SECONDS);
     }
 
@@ -44,13 +45,14 @@ public class PresenceService {
 
     public void updateStatus() {
         synchronized (lock) {
-            if (jda == null) {
+            if (discordClient == null) {
                 return;
             }
 
-            int guildCount = jda.getGuilds().size();
+            java.util.List<Guild> guilds = discordClient.getGuilds();
+            int guildCount = guilds.size();
             int memberCount = 0;
-            for (net.dv8tion.jda.api.entities.Guild guild : jda.getGuilds()) {
+            for (Guild guild : guilds) {
                 memberCount += guild.getMemberCount();
             }
             int counterCount = databaseService.getCounters().size();
@@ -66,7 +68,7 @@ public class PresenceService {
                 rotationIndex.set(1);
             }
 
-            jda.getPresence().setActivity(Activity.watching(statuses[Math.abs(index) % statuses.length]));
+            discordClient.setActivity(Activity.watching(statuses[Math.abs(index) % statuses.length]));
         }
     }
 }

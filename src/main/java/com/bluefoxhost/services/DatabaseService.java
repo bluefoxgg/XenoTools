@@ -13,7 +13,10 @@ import net.dv8tion.jda.api.entities.GuildChannel;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,6 +57,25 @@ public class DatabaseService {
 
     public void createRemindersTable() {
         reminderRepository.createTable();
+    }
+
+    public void createRuntimeWorkersTable() {
+        String sql = "CREATE TABLE IF NOT EXISTS bot_runtime_workers (" +
+                "worker_id VARCHAR(150) NOT NULL PRIMARY KEY," +
+                "cluster_id VARCHAR(100) NOT NULL," +
+                "shard_ids VARCHAR(255) NOT NULL," +
+                "shard_total INT NOT NULL," +
+                "app_version VARCHAR(64) NOT NULL," +
+                "started_at BIGINT NOT NULL," +
+                "last_heartbeat_at BIGINT NOT NULL," +
+                "heap_max_mb BIGINT NOT NULL DEFAULT 0," +
+                "heap_total_mb BIGINT NOT NULL DEFAULT 0" +
+                ")";
+        try (Statement stmt = connection.createStatement()) {
+            stmt.execute(sql);
+        } catch (SQLException e) {
+            LOGGER.severe("Error creating bot_runtime_workers table | " + e.getMessage());
+        }
     }
 
     public void createCounter(Guild guild, String type, GuildChannel channel, String channelKind) {
@@ -185,11 +207,81 @@ public class DatabaseService {
         return counterUpdateQueueRepository.processingCount();
     }
 
-    public long createReminder(String userId, String channelId, String message, long triggerAt, String language) {
+    public boolean tryAcquireDistributedLock(String lockName, int timeoutSeconds) {
+        if (lockName == null || lockName.trim().isEmpty()) {
+            return false;
+        }
+        int timeout = Math.max(0, timeoutSeconds);
+        try (PreparedStatement stmt = connection.prepareStatement("SELECT GET_LOCK(?, ?)")) {
+            stmt.setString(1, lockName);
+            stmt.setInt(2, timeout);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1) == 1;
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.severe("Error acquiring lock: " + lockName + " | " + e.getMessage());
+        }
+        return false;
+    }
+
+    public void releaseDistributedLock(String lockName) {
+        if (lockName == null || lockName.trim().isEmpty()) {
+            return;
+        }
+        try (PreparedStatement stmt = connection.prepareStatement("SELECT RELEASE_LOCK(?)")) {
+            stmt.setString(1, lockName);
+            stmt.executeQuery();
+        } catch (SQLException e) {
+            LOGGER.severe("Error releasing lock: " + lockName + " | " + e.getMessage());
+        }
+    }
+
+    public void heartbeatRuntimeWorker(
+            String workerId,
+            String clusterId,
+            String shardIds,
+            int shardTotal,
+            String appVersion,
+            long startedAt,
+            long heartbeatAt,
+            long heapMaxMb,
+            long heapTotalMb
+    ) {
+        String sql = "INSERT INTO bot_runtime_workers (" +
+                "worker_id, cluster_id, shard_ids, shard_total, app_version, started_at, last_heartbeat_at, heap_max_mb, heap_total_mb" +
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                "ON DUPLICATE KEY UPDATE " +
+                "cluster_id = VALUES(cluster_id), " +
+                "shard_ids = VALUES(shard_ids), " +
+                "shard_total = VALUES(shard_total), " +
+                "app_version = VALUES(app_version), " +
+                "started_at = VALUES(started_at), " +
+                "last_heartbeat_at = VALUES(last_heartbeat_at), " +
+                "heap_max_mb = VALUES(heap_max_mb), " +
+                "heap_total_mb = VALUES(heap_total_mb)";
+        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setString(1, workerId);
+            stmt.setString(2, clusterId);
+            stmt.setString(3, shardIds);
+            stmt.setInt(4, Math.max(1, shardTotal));
+            stmt.setString(5, appVersion == null ? "unknown" : appVersion);
+            stmt.setLong(6, startedAt);
+            stmt.setLong(7, heartbeatAt);
+            stmt.setLong(8, Math.max(0L, heapMaxMb));
+            stmt.setLong(9, Math.max(0L, heapTotalMb));
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            LOGGER.severe("Error writing runtime heartbeat for worker " + workerId + " | " + e.getMessage());
+        }
+    }
+
+    public long createReminder(String userId, String guildId, String channelId, String message, long triggerAt, String language) {
         if (userId == null || channelId == null || message == null || language == null || triggerAt <= 0L) {
             return 0L;
         }
-        return reminderRepository.insert(userId, channelId, message, triggerAt, language);
+        return reminderRepository.insert(userId, guildId, channelId, message, triggerAt, language);
     }
 
     public boolean deleteReminder(long reminderId) {
@@ -215,6 +307,24 @@ public class DatabaseService {
 
     public List<Reminder> getReminders() {
         return reminderRepository.findAll();
+    }
+
+    public List<Reminder> claimDueReminders(String workerId, long now, long lockUntil, int limit) {
+        if (workerId == null || workerId.trim().isEmpty() || limit < 1) {
+            return java.util.Collections.emptyList();
+        }
+        return reminderRepository.claimDueReminders(workerId, now, lockUntil, limit);
+    }
+
+    public void pruneStaleReminderClaims() {
+        reminderRepository.pruneStaleClaims(System.currentTimeMillis());
+    }
+
+    public void releaseReminderClaim(long reminderId) {
+        if (reminderId <= 0L) {
+            return;
+        }
+        reminderRepository.releaseClaim(reminderId);
     }
 
     public Map<String, Boolean> getBannedGuilds() {
