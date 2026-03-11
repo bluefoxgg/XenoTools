@@ -139,7 +139,11 @@ public class Ownership extends Command {
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "ownership.counter_queue_title"))
-                .setDescription(tr(event, "ownership.counter_queue_runtime_note"))
+                .setDescription(
+                        tr(event, "ownership.counter_queue_runtime_note")
+                                + "\n\n"
+                                + tr(event, "ownership.counter_queue_field_guide")
+                )
                 .setField(tr(event, "ownership.counter_queue_pending"), String.valueOf(status.getPending()), true)
                 .setField(tr(event, "ownership.counter_queue_processing"), String.valueOf(status.getProcessing()), true)
                 .setField(tr(event, "ownership.counter_queue_started_at"), formatUtc(status.getStartedAtMs()), true)
