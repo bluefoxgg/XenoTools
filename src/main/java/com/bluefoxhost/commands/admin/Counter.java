@@ -4,7 +4,9 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.VoiceChannel;
 import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
@@ -74,7 +76,15 @@ public class Counter extends Command {
     public void execute(SlashCommandEvent event) {
         DatabaseService instance = database();
         Guild guild = event.getGuild();
+        Member member = event.getMember();
         if (guild == null) {
+            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.guild_only"));
+            event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
+            return;
+        }
+        if (member == null) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                     .setTitle(tr(event, "common.error"))
                     .setDescription(tr(event, "error.guild_only"));
@@ -94,6 +104,10 @@ public class Counter extends Command {
 
         switch (subcommand) {
             case "create": {
+                if (!hasCounterManagePermissions(event, guild, member)) {
+                    return;
+                }
+
                 int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
                 int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
 
@@ -180,6 +194,10 @@ public class Counter extends Command {
                 break;
             }
             case "import": {
+                if (!hasCounterManagePermissions(event, guild, member)) {
+                    return;
+                }
+
                 int premiumLimit = Integer.valueOf(dotenv.get("COUNTER_PREMIUM_LIMIT", String.valueOf(6)));
                 int freeLimit = Integer.valueOf(dotenv.get("COUNTER_FREE_LIMIT", String.valueOf(3)));
                 int maxLimit = instance.isGuildPremium(guild) ? premiumLimit : freeLimit;
@@ -290,6 +308,28 @@ public class Counter extends Command {
                 break;
             }
         }
+    }
+
+    private boolean hasCounterManagePermissions(SlashCommandEvent event, Guild guild, Member member) {
+        if (!guild.getSelfMember().hasPermission(Permission.MANAGE_CHANNEL)) {
+            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.bot_manage_channels"))
+                    .setColor(Color.RED);
+            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+            return false;
+        }
+
+        if (!member.hasPermission(Permission.ADMINISTRATOR) && !member.hasPermission(Permission.MANAGE_CHANNEL)) {
+            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                    .setTitle(tr(event, "common.error"))
+                    .setDescription(tr(event, "error.no_permission_manage_channels"))
+                    .setColor(Color.RED);
+            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+            return false;
+        }
+
+        return true;
     }
 
     private void handleGoalSubcommand(SlashCommandEvent event, DatabaseService instance, Guild guild, String subcommand) {
