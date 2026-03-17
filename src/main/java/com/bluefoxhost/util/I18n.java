@@ -20,6 +20,8 @@ public final class I18n {
         en.put("error.guild_only", "This command can only be used in a server.");
         en.put("error.no_permission_admin", "You must have Administrator permissions to use this command.");
         en.put("error.bot_manage_messages", "I need the 'Manage Messages' permission in this channel to delete messages.");
+        en.put("error.bot_manage_channels", "I need the 'Manage Channels' permission to manage counter channels.");
+        en.put("error.no_permission_manage_channels", "You must have Administrator or Manage Channels permissions to manage counters.");
         en.put("error.amount_range", "Amount must be between 1 and 100.");
         en.put("help.title", "Help");
         en.put("help.category.general", "General");
@@ -182,6 +184,8 @@ public final class I18n {
         es.put("error.guild_only", "Este comando solo se puede usar en un servidor.");
         es.put("error.no_permission_admin", "Debes tener permisos de Administrador para usar este comando.");
         es.put("error.bot_manage_messages", "Necesito el permiso 'Manage Messages' en este canal para borrar mensajes.");
+        es.put("error.bot_manage_channels", "Necesito el permiso 'Manage Channels' para administrar canales de contador.");
+        es.put("error.no_permission_manage_channels", "Debes tener permisos de Administrador o Manage Channels para administrar contadores.");
         es.put("error.amount_range", "La cantidad debe estar entre 1 y 100.");
         es.put("help.title", "Ayuda");
         es.put("help.category.general", "General");
