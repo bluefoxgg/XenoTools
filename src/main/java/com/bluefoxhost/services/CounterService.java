@@ -561,7 +561,7 @@ public class CounterService {
             return cached;
         }
         try {
-            int count = guild.retrieveMetaData().complete().getMemberCount();
+            int count = guild.retrieveMetaData().complete().getApproximateMembers();
             memberCountCache.put(guildId, count);
             memberCountFetchedAt.put(guildId, now);
             return count;
