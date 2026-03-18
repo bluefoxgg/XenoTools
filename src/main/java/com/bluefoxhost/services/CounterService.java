@@ -35,6 +35,8 @@ public class CounterService {
     private final Map<String, Long> channelCooldownUntil = new ConcurrentHashMap<>();
     private final Map<String, Integer> banCountCache = new ConcurrentHashMap<>();
     private final Map<String, Long> banCountFetchedAt = new ConcurrentHashMap<>();
+    private final Map<String, Integer> memberCountCache = new ConcurrentHashMap<>();
+    private final Map<String, Long> memberCountFetchedAt = new ConcurrentHashMap<>();
 
     private final long scanIntervalMs;
     private final long workerTickMs;
@@ -51,6 +53,7 @@ public class CounterService {
     private final long cacheCleanupIntervalMs;
     private final int cooldownMaxEntries;
     private final long banCountCacheTtlMs;
+    private final long memberCountCacheTtlMs;
     private final long startedAtMs = System.currentTimeMillis();
 
     private final String workerId = "counter-worker-" + UUID.randomUUID();
@@ -87,6 +90,7 @@ public class CounterService {
         this.cacheCleanupIntervalMs = parseLong(dotenv, "COUNTER_QUEUE_CACHE_CLEANUP_MS", TimeUnit.MINUTES.toMillis(5));
         this.cooldownMaxEntries = parseInt(dotenv, "COUNTER_QUEUE_COOLDOWN_MAX_ENTRIES", 5000);
         this.banCountCacheTtlMs = parseLong(dotenv, "COUNTER_BAN_CACHE_TTL_MS", TimeUnit.MINUTES.toMillis(30));
+        this.memberCountCacheTtlMs = parseLong(dotenv, "COUNTER_MEMBER_CACHE_TTL_MS", TimeUnit.MINUTES.toMillis(2));
         this.globalTokens = Math.max(1, globalBurstCapacity);
     }
 
@@ -434,10 +438,26 @@ public class CounterService {
             banCountCache.remove(key);
         }
 
+        int membersBefore = memberCountCache.size();
+        List<String> staleMemberKeys = new ArrayList<>();
+        for (Map.Entry<String, Long> entry : memberCountFetchedAt.entrySet()) {
+            Long fetchedAt = entry.getValue();
+            if (fetchedAt == null || (now - fetchedAt) > memberCountCacheTtlMs) {
+                staleMemberKeys.add(entry.getKey());
+            }
+        }
+        for (String key : staleMemberKeys) {
+            memberCountFetchedAt.remove(key);
+            memberCountCache.remove(key);
+        }
+
         int removedCooldown = cooldownBefore - channelCooldownUntil.size();
         int removedBans = banBefore - banCountCache.size();
-        if ((removedCooldown > 0 || removedBans > 0) && verboseLogs) {
-            info("Cache cleanup complete | removedCooldownEntries=" + removedCooldown + " | removedBanEntries=" + removedBans);
+        int removedMembers = membersBefore - memberCountCache.size();
+        if ((removedCooldown > 0 || removedBans > 0 || removedMembers > 0) && verboseLogs) {
+            info("Cache cleanup complete | removedCooldownEntries=" + removedCooldown
+                    + " | removedBanEntries=" + removedBans
+                    + " | removedMemberEntries=" + removedMembers);
         }
     }
 
@@ -465,7 +485,7 @@ public class CounterService {
         String language = databaseService.getGuildLanguage(guild);
 
         if ("members".equals(type)) {
-            return formatWithGoal(guild, "members", guild.getMemberCount(), I18n.t(language, "counter.prefix.members"), language);
+            return formatWithGoal(guild, "members", memberCount(guild), I18n.t(language, "counter.prefix.members"), language);
         }
         if ("roles".equals(type)) {
             return I18n.t(language, "counter.prefix.roles") + ": " + guild.getRoles().size();
@@ -529,6 +549,29 @@ public class CounterService {
             return count;
         } catch (Exception e) {
             return cached == null ? 0 : cached;
+        }
+    }
+
+    private int memberCount(Guild guild) {
+        long now = System.currentTimeMillis();
+        String guildId = guild.getId();
+        Long fetchedAt = memberCountFetchedAt.get(guildId);
+        Integer cached = memberCountCache.get(guildId);
+        if (fetchedAt != null && cached != null && (now - fetchedAt) < memberCountCacheTtlMs) {
+            return cached;
+        }
+        try {
+            int count = guild.retrieveMetaData().complete().getMemberCount();
+            memberCountCache.put(guildId, count);
+            memberCountFetchedAt.put(guildId, now);
+            return count;
+        } catch (Exception ignored) {
+            int fallback = guild.getMemberCount();
+            if (fallback > 0) {
+                memberCountCache.put(guildId, fallback);
+                memberCountFetchedAt.put(guildId, now);
+            }
+            return cached == null ? fallback : cached;
         }
     }
 
