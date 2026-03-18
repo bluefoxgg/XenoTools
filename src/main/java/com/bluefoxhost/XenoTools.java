@@ -16,6 +16,7 @@ import com.bluefoxhost.commands.general.Help;
 import com.bluefoxhost.commands.general.IPLookup;
 import com.bluefoxhost.commands.general.Language;
 import com.bluefoxhost.commands.general.MCServer;
+import com.bluefoxhost.commands.sports.Nba;
 import com.bluefoxhost.commands.general.Ping;
 import com.bluefoxhost.commands.general.Remind;
 import com.bluefoxhost.commands.general.ServerInfo;
@@ -94,6 +95,7 @@ public class XenoTools {
             new UserInfo(),
             new Help(),
             new MCServer(),
+            new Nba(),
             new Remind(),
             new Premium(),
             new Counter()

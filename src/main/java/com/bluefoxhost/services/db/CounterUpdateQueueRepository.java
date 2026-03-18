@@ -167,53 +167,65 @@ public class CounterUpdateQueueRepository {
                         "FROM counter_update_jobs WHERE status = 'processing' AND locked_by = ? AND lock_until = ? " +
                         "ORDER BY next_attempt_at ASC, priority DESC";
 
-        List<CounterUpdateJob> jobs = new ArrayList<>();
-        boolean autoCommit = true;
-        try {
-            autoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
-            try (PreparedStatement claimStmt = connection.prepareStatement(claimSql)) {
-                claimStmt.setLong(1, now);
-                claimStmt.setLong(2, now);
-                claimStmt.setInt(3, limit);
-                claimStmt.setString(4, workerId);
-                claimStmt.setLong(5, lockUntil);
-                claimStmt.setLong(6, now);
-                claimStmt.executeUpdate();
-            }
+        synchronized (connection) {
+            List<CounterUpdateJob> jobs = new ArrayList<>();
+            boolean originalAutoCommit = true;
+            boolean changedAutoCommit = false;
+            try {
+                originalAutoCommit = connection.getAutoCommit();
+                if (originalAutoCommit) {
+                    connection.setAutoCommit(false);
+                    changedAutoCommit = true;
+                }
+                try (PreparedStatement claimStmt = connection.prepareStatement(claimSql)) {
+                    claimStmt.setLong(1, now);
+                    claimStmt.setLong(2, now);
+                    claimStmt.setInt(3, limit);
+                    claimStmt.setString(4, workerId);
+                    claimStmt.setLong(5, lockUntil);
+                    claimStmt.setLong(6, now);
+                    claimStmt.executeUpdate();
+                }
 
-            try (PreparedStatement selectStmt = connection.prepareStatement(selectSql)) {
-                selectStmt.setString(1, workerId);
-                selectStmt.setLong(2, lockUntil);
-                try (ResultSet rs = selectStmt.executeQuery()) {
-                    while (rs.next()) {
-                        jobs.add(new CounterUpdateJob(
-                                rs.getLong("id"),
-                                rs.getString("channel_id"),
-                                rs.getString("guild_id"),
-                                rs.getString("desired_name"),
-                                rs.getInt("priority"),
-                                rs.getInt("attempts"),
-                                rs.getLong("next_attempt_at")
-                        ));
+                try (PreparedStatement selectStmt = connection.prepareStatement(selectSql)) {
+                    selectStmt.setString(1, workerId);
+                    selectStmt.setLong(2, lockUntil);
+                    try (ResultSet rs = selectStmt.executeQuery()) {
+                        while (rs.next()) {
+                            jobs.add(new CounterUpdateJob(
+                                    rs.getLong("id"),
+                                    rs.getString("channel_id"),
+                                    rs.getString("guild_id"),
+                                    rs.getString("desired_name"),
+                                    rs.getInt("priority"),
+                                    rs.getInt("attempts"),
+                                    rs.getLong("next_attempt_at")
+                            ));
+                        }
+                    }
+                }
+
+                if (!connection.getAutoCommit()) {
+                    connection.commit();
+                }
+            } catch (SQLException e) {
+                try {
+                    if (!connection.getAutoCommit()) {
+                        connection.rollback();
+                    }
+                } catch (SQLException ignored) {
+                }
+                LOGGER.log(Level.SEVERE, "Error claiming counter update jobs", e);
+            } finally {
+                if (changedAutoCommit) {
+                    try {
+                        connection.setAutoCommit(originalAutoCommit);
+                    } catch (SQLException ignored) {
                     }
                 }
             }
-
-            connection.commit();
-        } catch (SQLException e) {
-            try {
-                connection.rollback();
-            } catch (SQLException ignored) {
-            }
-            LOGGER.log(Level.SEVERE, "Error claiming counter update jobs", e);
-        } finally {
-            try {
-                connection.setAutoCommit(autoCommit);
-            } catch (SQLException ignored) {
-            }
+            return jobs;
         }
-        return jobs;
     }
 
     public void deleteById(long id) {
