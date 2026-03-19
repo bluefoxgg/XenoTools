@@ -31,9 +31,9 @@ public class Nba extends Command {
                                 .addOptions(new OptionData(OptionType.STRING, "name", "Player name (example: luka)", true)),
                         new SubcommandData("games", "Games by date, optionally filtered by team")
                                 .addOptions(
-                                        new OptionData(OptionType.STRING, "date", "Date in YYYY-MM-DD (defaults to today UTC)", false),
-                                        new OptionData(OptionType.STRING, "team", "Team filter (abbreviation or name)", false),
-                                        new OptionData(OptionType.INTEGER, "limit", "Maximum games to show (1-10)", false)
+                                        new OptionData(OptionType.STRING, "date", "Date in YYYY-MM-DD (if omitted with team, shows rest-of-season games)", false),
+                                        new OptionData(OptionType.STRING, "team", "Team (abbreviation or name)", false),
+                                        new OptionData(OptionType.INTEGER, "limit", "Maximum games to show (1-25)", false)
                                 ),
                         new SubcommandData("standings", "Season standings")
                                 .addOptions(new OptionData(OptionType.INTEGER, "season", "Season year (e.g. 2024 for 2024-25)", false)),

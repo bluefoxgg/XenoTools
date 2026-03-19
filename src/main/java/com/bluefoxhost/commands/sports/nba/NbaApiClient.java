@@ -72,6 +72,57 @@ public class NbaApiClient {
         return body == null ? new JSONArray() : body.optJSONArray("data");
     }
 
+    public JSONArray fetchTeams() throws Exception {
+        HttpUrl url = HttpUrl.parse("https://api.balldontlie.io/v1/teams")
+                .newBuilder()
+                .addQueryParameter("per_page", "100")
+                .build();
+        JSONObject body = getJson(url);
+        return body == null ? new JSONArray() : body.optJSONArray("data");
+    }
+
+    public JSONArray fetchTeamGamesInRange(int teamId, String startDate, String endDate, int limit) throws Exception {
+        JSONArray out = new JSONArray();
+        String cursor = null;
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+
+        while (out.length() < safeLimit) {
+            HttpUrl.Builder builder = HttpUrl.parse("https://api.balldontlie.io/v1/games")
+                    .newBuilder()
+                    .addQueryParameter("team_ids[]", String.valueOf(teamId))
+                    .addQueryParameter("start_date", startDate)
+                    .addQueryParameter("end_date", endDate)
+                    .addQueryParameter("per_page", "100");
+            if (cursor != null && !cursor.isEmpty()) {
+                builder.addQueryParameter("cursor", cursor);
+            }
+
+            JSONObject body = getJson(builder.build());
+            if (body == null) {
+                break;
+            }
+
+            JSONArray data = body.optJSONArray("data");
+            if (data == null || data.length() == 0) {
+                break;
+            }
+            for (int i = 0; i < data.length() && out.length() < safeLimit; i++) {
+                out.put(data.optJSONObject(i));
+            }
+
+            JSONObject meta = body.optJSONObject("meta");
+            if (meta == null || !meta.has("next_cursor")) {
+                break;
+            }
+            cursor = String.valueOf(meta.opt("next_cursor"));
+            if ("null".equalsIgnoreCase(cursor) || cursor.trim().isEmpty()) {
+                break;
+            }
+        }
+
+        return out;
+    }
+
     public JSONArray fetchStandings(int season) throws Exception {
         HttpUrl url = HttpUrl.parse("https://api.balldontlie.io/v1/standings")
                 .newBuilder()
