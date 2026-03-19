@@ -2,9 +2,10 @@ package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -19,13 +20,13 @@ public class MCServer extends Command {
     private static final OkHttpClient httpClient = new OkHttpClient();
 
     public MCServer() {
-        super(new CommandData("mcserver", "Check the status of a Minecraft server.")
+        super(Commands.slash("mcserver", "Check the status of a Minecraft server.")
                 .addOptions(new OptionData(OptionType.STRING, "host", "The host address of the Minecraft server.").setRequired(true))
                 .addOptions(new OptionData(OptionType.INTEGER, "port", "The port of the Minecraft server (default is 25565).")));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         String host = event.getOption("host").getAsString();
         int port = event.getOption("port") == null ? 25565 : (int) event.getOption("port").getAsLong();
 

@@ -4,7 +4,7 @@ import com.bluefoxhost.services.CommandRegistry;
 import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.LogHelper;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.util.logging.Logger;
@@ -19,7 +19,7 @@ public class SlashCommand extends ListenerAdapter {
     }
 
     @Override
-    public void onSlashCommand(SlashCommandEvent event) {
+    public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
         try {
             commandRegistry.handle(event);
         } catch (Exception e) {

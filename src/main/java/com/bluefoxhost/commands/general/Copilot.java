@@ -9,16 +9,17 @@ import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.MessageChannel;
-import net.dv8tion.jda.api.events.interaction.ButtonClickEvent;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
+import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
-import net.dv8tion.jda.api.interactions.components.Button;
+import net.dv8tion.jda.api.interactions.components.buttons.Button;
 
 import java.awt.Color;
 import java.util.HashMap;
@@ -38,7 +39,7 @@ public class Copilot extends Command {
     private static final Map<String, PendingEdit> PENDING_EDITS = new ConcurrentHashMap<>();
 
     public Copilot() {
-        super(new CommandData("copilot", "AI assistant with server-aware tools")
+        super(Commands.slash("copilot", "AI assistant with server-aware tools")
                 .addSubcommands(
                         new SubcommandData("goal_strategy", "Suggest goal strategy for members and boosts"),
                         new SubcommandData("counter_names", "Generate better counter naming ideas")
@@ -66,7 +67,7 @@ public class Copilot extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         Guild guild = event.getGuild();
         if (guild == null) {
             CustomEmbedBuilder error = new CustomEmbedBuilder()
@@ -132,7 +133,7 @@ public class Copilot extends Command {
         }
     }
 
-    private void handleAnnouncement(SlashCommandEvent event, String systemPrompt, String context) throws Exception {
+    private void handleAnnouncement(SlashCommandInteractionEvent event, String systemPrompt, String context) throws Exception {
         String topic = event.getOption("topic").getAsString();
         Guild guild = event.getGuild();
         String language = language(event);
@@ -160,11 +161,11 @@ public class Copilot extends Command {
 
         event.getHook()
                 .editOriginalEmbeds(embed.build())
-                .setActionRows(buildAnnouncementButtons(session.getId(), language))
+                .setComponents(buildAnnouncementButtons(session.getId(), language))
                 .queue();
     }
 
-    public static boolean handleButtonInteraction(ButtonClickEvent event) {
+    public static boolean handleButtonInteraction(ButtonInteractionEvent event) {
         String componentId = event.getComponentId();
         if (componentId == null || !componentId.startsWith(ANNOUNCE_PREFIX + ":")) {
             return false;
@@ -304,7 +305,7 @@ public class Copilot extends Command {
             event.getChannel()
                     .sendMessage(event.getAuthor().getAsMention())
                     .setEmbeds(embed.build())
-                    .setActionRows(buildAnnouncementButtons(session.getId(), language))
+                    .setComponents(buildAnnouncementButtons(session.getId(), language))
                     .queue();
         } catch (Exception e) {
             Map<String, String> details = new HashMap<>();
@@ -323,7 +324,7 @@ public class Copilot extends Command {
         return true;
     }
 
-    private static void postApprovedAnnouncement(ButtonClickEvent event, AnnouncementSession session) {
+    private static void postApprovedAnnouncement(ButtonInteractionEvent event, AnnouncementSession session) {
         String language = session.getLanguage();
         CustomEmbedBuilder embed = new CustomEmbedBuilder()
                 .setTitle(I18n.t(language, "copilot.announcement.post_title"))
@@ -334,7 +335,7 @@ public class Copilot extends Command {
         channel.sendMessageEmbeds(embed.build()).queue();
     }
 
-    private String buildUserPrompt(SlashCommandEvent event, String subcommand) {
+    private String buildUserPrompt(SlashCommandInteractionEvent event, String subcommand) {
         if ("goal_strategy".equals(subcommand)) {
             return "Build a concrete member/boost goal strategy for this server. Include realistic weekly milestones.";
         }

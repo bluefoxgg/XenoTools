@@ -9,7 +9,7 @@ import com.bluefoxhost.services.db.GuildRepository;
 import com.bluefoxhost.services.db.ReminderRepository;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.GuildChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 
 import java.sql.Connection;
 import java.sql.DriverManager;

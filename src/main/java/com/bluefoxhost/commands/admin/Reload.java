@@ -6,19 +6,20 @@ import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.Permission;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 import java.awt.Color;
 
 public class Reload extends Command {
 
     public Reload() {
-        super(new CommandData("reload", "Reload bot caches and background systems"));
+        super(Commands.slash("reload", "Reload bot caches and background systems"));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         if (event.getGuild() == null || event.getMember() == null) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                     .setTitle(tr(event, "common.error"))

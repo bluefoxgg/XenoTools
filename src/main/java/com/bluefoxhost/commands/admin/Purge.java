@@ -4,8 +4,9 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 
@@ -14,12 +15,12 @@ import java.awt.*;
 public class Purge extends Command {
 
     public Purge() {
-        super(new CommandData("purge", "Purge a certain amount of messages")
+        super(Commands.slash("purge", "Purge a certain amount of messages")
                 .addOptions(new OptionData(OptionType.INTEGER, "amount", "Number of messages to delete").setRequired(true)));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         if (event.getGuild() == null || event.getMember() == null) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                     .setTitle(tr(event, "common.error"))
@@ -32,7 +33,7 @@ public class Purge extends Command {
         Member member = event.getMember();
         int amount = (int) event.getOption("amount").getAsLong();
 
-        if (!event.getGuild().getSelfMember().hasPermission(event.getTextChannel(), Permission.MESSAGE_MANAGE)) {
+        if (!event.getGuild().getSelfMember().hasPermission(event.getChannel().asGuildMessageChannel(), Permission.MESSAGE_MANAGE)) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                     .setTitle(tr(event, "common.error"))
                     .setDescription(tr(event, "error.bot_manage_messages"))

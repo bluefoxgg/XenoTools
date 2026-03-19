@@ -6,9 +6,10 @@ import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 
 import java.awt.Color;
@@ -19,7 +20,7 @@ import java.util.List;
 public class Language extends Command {
 
     public Language() {
-        super(new CommandData("language", "View or set this server language")
+        super(Commands.slash("language", "View or set this server language")
                 .addOptions(
                         new OptionData(OptionType.STRING, "code", "Language code")
                                 .addChoice("English", "en")
@@ -28,7 +29,7 @@ public class Language extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         Guild guild = event.getGuild();
         if (guild == null) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()

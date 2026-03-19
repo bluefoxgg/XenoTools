@@ -9,9 +9,10 @@ import com.bluefoxhost.services.AiService;
 import com.bluefoxhost.services.discord.DiscordClient;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 public abstract class Command extends ListenerAdapter {
 
@@ -26,11 +27,11 @@ public abstract class Command extends ListenerAdapter {
     }
 
     @Override
-    public void onSlashCommand(SlashCommandEvent event) {
+    public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
         if (event.getName().equals(commandData.getName())) execute(event);
     }
 
-    protected String language(SlashCommandEvent event) {
+    protected String language(SlashCommandInteractionEvent event) {
         Guild guild = event.getGuild();
         if (guild == null) {
             return I18n.DEFAULT_LANGUAGE;
@@ -38,7 +39,7 @@ public abstract class Command extends ListenerAdapter {
         return database().getGuildLanguage(guild);
     }
 
-    protected String tr(SlashCommandEvent event, String key, Object... args) {
+    protected String tr(SlashCommandInteractionEvent event, String key, Object... args) {
         return I18n.t(language(event), key, args);
     }
 
@@ -66,5 +67,5 @@ public abstract class Command extends ListenerAdapter {
         return AppContextHolder.get().discordClient();
     }
 
-    public abstract void execute(SlashCommandEvent event);
+    public abstract void execute(SlashCommandInteractionEvent event);
 }

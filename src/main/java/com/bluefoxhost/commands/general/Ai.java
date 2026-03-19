@@ -4,9 +4,10 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.services.AiService;
 import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 
 import java.awt.Color;
@@ -18,7 +19,7 @@ public class Ai extends Command {
     private static final int MAX_RESPONSE_LENGTH = 3500;
 
     public Ai() {
-        super(new CommandData("ai", "Ask the bot AI a question")
+        super(Commands.slash("ai", "Ask the bot AI a question")
                 .addOptions(
                         new OptionData(OptionType.STRING, "prompt", "Prompt for AI", true),
                         new OptionData(OptionType.BOOLEAN, "private", "Whether only you should see the response", false)
@@ -26,7 +27,7 @@ public class Ai extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         boolean ephemeral = event.getOption("private") != null && event.getOption("private").getAsBoolean();
         String prompt = event.getOption("prompt").getAsString();
 

@@ -6,10 +6,11 @@ import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.discord.DiscordClient;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.I18n;
-import net.dv8tion.jda.api.entities.MessageChannel;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
@@ -40,7 +41,7 @@ public class Remind extends Command {
             .withZone(ZoneOffset.UTC);
 
     public Remind() {
-        super(new CommandData("remind", "Set a reminder")
+        super(Commands.slash("remind", "Set a reminder")
                 .addSubcommands(
                         new SubcommandData("in", "Set a reminder after a duration")
                                 .addOptions(
@@ -79,7 +80,7 @@ public class Remind extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         String subcommand = event.getSubcommandName();
         if ("in".equals(subcommand)) {
             scheduleRelativeReminder(event);
@@ -105,7 +106,7 @@ public class Remind extends Command {
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 
-    private void scheduleRelativeReminder(SlashCommandEvent event) {
+    private void scheduleRelativeReminder(SlashCommandInteractionEvent event) {
         int value = (int) event.getOption("value").getAsLong();
         String unit = event.getOption("unit").getAsString();
         String message = event.getOption("message").getAsString();
@@ -134,7 +135,7 @@ public class Remind extends Command {
         createScheduleAndConfirm(event, message, triggerAt, tr(event, "remind.created_desc_relative", value, unit));
     }
 
-    private void scheduleAbsoluteReminder(SlashCommandEvent event) {
+    private void scheduleAbsoluteReminder(SlashCommandInteractionEvent event) {
         String datetime = event.getOption("datetime").getAsString();
         String message = event.getOption("message").getAsString();
         String timezoneValue = event.getOption("timezone") == null ? "UTC" : event.getOption("timezone").getAsString();
@@ -190,7 +191,7 @@ public class Remind extends Command {
         );
     }
 
-    private void createScheduleAndConfirm(SlashCommandEvent event, String message, Instant triggerAt, String details) {
+    private void createScheduleAndConfirm(SlashCommandInteractionEvent event, String message, Instant triggerAt, String details) {
         MessageChannel channel = event.getChannel();
         String language = language(event);
         long reminderId = database().createReminder(
@@ -220,7 +221,7 @@ public class Remind extends Command {
 
     }
 
-    private void listReminders(SlashCommandEvent event) {
+    private void listReminders(SlashCommandInteractionEvent event) {
         List<Reminder> reminders = database().getUserReminders(event.getUser().getId());
         if (reminders.isEmpty()) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
@@ -247,7 +248,7 @@ public class Remind extends Command {
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 
-    private void deleteReminder(SlashCommandEvent event) {
+    private void deleteReminder(SlashCommandInteractionEvent event) {
         long reminderId = event.getOption("id").getAsLong();
         if (reminderId <= 0L) {
             CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()

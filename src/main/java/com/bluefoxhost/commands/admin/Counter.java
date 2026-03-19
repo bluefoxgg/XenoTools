@@ -5,10 +5,11 @@ import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.GuildChannel;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandGroupData;
@@ -38,7 +39,7 @@ public class Counter extends Command {
     private static final List<String> GOAL_TYPES = Arrays.asList("members", "boosts");
 
     public Counter() {
-        super(new CommandData("counter", "Manage the current server's counters")
+        super(Commands.slash("counter", "Manage the current server's counters")
                 .addSubcommands(
                         new SubcommandData("create", "Create a new counter")
                                 .addOptions(
@@ -88,7 +89,7 @@ public class Counter extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         DatabaseService instance = database();
         Guild guild = event.getGuild();
         if (guild == null) {
@@ -333,7 +334,7 @@ public class Counter extends Command {
         }
     }
 
-    private void handleGoalSubcommand(SlashCommandEvent event, DatabaseService instance, Guild guild, String subcommand) {
+    private void handleGoalSubcommand(SlashCommandInteractionEvent event, DatabaseService instance, Guild guild, String subcommand) {
         switch (subcommand) {
             case "set": {
                 String type = event.getOption("type").getAsString();
@@ -404,7 +405,7 @@ public class Counter extends Command {
     }
 
     private void createCounterChannel(
-            SlashCommandEvent event,
+            SlashCommandInteractionEvent event,
             DatabaseService instance,
             Guild guild,
             String type,
@@ -428,7 +429,7 @@ public class Counter extends Command {
             return guild.createCategory(name);
         }
         if ("announcement".equals(channelKind)) {
-            return guild.createTextChannel(name).setNews(true);
+            return guild.createNewsChannel(name);
         }
         if ("stage".equals(channelKind)) {
             return guild.createStageChannel(name);
@@ -436,7 +437,7 @@ public class Counter extends Command {
         return guild.createVoiceChannel(name);
     }
 
-    private String channelName(SlashCommandEvent event, DatabaseService instance, Guild guild, String type) {
+    private String channelName(SlashCommandInteractionEvent event, DatabaseService instance, Guild guild, String type) {
         if ("members".equals(type)) {
             return formatWithGoal(event, instance, guild, "members", guild.getMemberCount(), tr(event, "counter.prefix.members"));
         }
@@ -512,7 +513,7 @@ public class Counter extends Command {
         return value.toString();
     }
 
-    private String formatWithGoal(SlashCommandEvent event, DatabaseService instance, Guild guild, String type, int current, String label) {
+    private String formatWithGoal(SlashCommandInteractionEvent event, DatabaseService instance, Guild guild, String type, int current, String label) {
         Integer goal = instance.getCounterGoal(guild, type);
         if (goal == null || goal < 1) {
             return label + ": " + current;

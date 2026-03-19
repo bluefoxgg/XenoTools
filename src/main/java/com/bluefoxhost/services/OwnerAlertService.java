@@ -2,7 +2,7 @@ package com.bluefoxhost.services;
 
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import com.bluefoxhost.services.discord.DiscordClient;
 
 import java.awt.Color;
@@ -26,7 +26,7 @@ public final class OwnerAlertService {
         discordClient = client;
     }
 
-    public static void reportSlashError(SlashCommandEvent event, Throwable error) {
+    public static void reportSlashError(SlashCommandInteractionEvent event, Throwable error) {
         Map<String, String> details = new LinkedHashMap<>();
         details.put("command", safe(event.getCommandString()));
         details.put("guild_id", event.getGuild() == null ? "N/A" : event.getGuild().getId());

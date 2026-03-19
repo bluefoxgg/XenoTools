@@ -24,6 +24,7 @@ public final class I18n {
         en.put("help.title", "Help");
         en.put("help.category.general", "General");
         en.put("help.category.admin", "Admin");
+        en.put("help.category.sports", "Sports");
         en.put("help.category.other", "Other");
         en.put("ping.title", "Latency");
         en.put("ping.value", "{0} ms");
@@ -279,6 +280,7 @@ public final class I18n {
         es.put("help.title", "Ayuda");
         es.put("help.category.general", "General");
         es.put("help.category.admin", "Administracion");
+        es.put("help.category.sports", "Deportes");
         es.put("help.category.other", "Otros");
         es.put("ping.title", "Latencia");
         es.put("ping.value", "{0} ms");

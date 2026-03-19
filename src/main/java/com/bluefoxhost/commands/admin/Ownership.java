@@ -7,9 +7,10 @@ import com.bluefoxhost.services.discord.ShardSnapshot;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
@@ -30,7 +31,7 @@ public class Ownership extends Command {
     private final String ownerUserId;
 
     public Ownership() {
-        super(new CommandData("ownership", "Owner-only server management")
+        super(Commands.slash("ownership", "Owner-only server management")
                 .addSubcommands(
                         new SubcommandData("grant_premium", "Grant premium to a guild")
                                 .addOptions(new OptionData(OptionType.STRING, "guild_id", "Guild ID", true)),
@@ -69,7 +70,7 @@ public class Ownership extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         if (ownerUserId == null || ownerUserId.trim().isEmpty() || !ownerUserId.equals(event.getUser().getId())) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                     .setTitle(tr(event, "common.error"))
@@ -172,7 +173,7 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleShardStatus(SlashCommandEvent event) {
+    private void handleShardStatus(SlashCommandInteractionEvent event) {
         Map<Integer, ShardSnapshot> snapshots = discord().shardSnapshots();
         if (snapshots == null) {
             snapshots = Collections.emptyMap();
@@ -220,7 +221,7 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleShardStatusDetail(SlashCommandEvent event) {
+    private void handleShardStatusDetail(SlashCommandInteractionEvent event) {
         int shardId = event.getOption("shard_id") == null ? -1 : (int) event.getOption("shard_id").getAsLong();
         Map<Integer, ShardSnapshot> snapshots = discord().shardSnapshots();
         ShardSnapshot snapshot = snapshots == null ? null : snapshots.get(shardId);
@@ -248,7 +249,7 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleShardReconnect(SlashCommandEvent event) {
+    private void handleShardReconnect(SlashCommandInteractionEvent event) {
         int shardId = event.getOption("shard_id") == null ? -1 : (int) event.getOption("shard_id").getAsLong();
         boolean accepted = discord().reconnectShard(shardId);
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
@@ -260,7 +261,7 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleCounterQueueStatus(SlashCommandEvent event) {
+    private void handleCounterQueueStatus(SlashCommandInteractionEvent event) {
         CounterService.QueueStatus status = counters().queueStatus();
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
@@ -289,7 +290,7 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleGuildInfo(SlashCommandEvent event, DatabaseService db) {
+    private void handleGuildInfo(SlashCommandInteractionEvent event, DatabaseService db) {
         String guildId = requiredGuildId(event);
         Guild guild = event.getJDA().getGuildById(guildId);
 
@@ -317,7 +318,7 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleGuildList(SlashCommandEvent event, DatabaseService db) {
+    private void handleGuildList(SlashCommandInteractionEvent event, DatabaseService db) {
         int requested = event.getOption("limit") == null ? DEFAULT_GUILD_LIST_LIMIT : (int) event.getOption("limit").getAsLong();
         int limit = Math.max(1, Math.min(MAX_GUILD_LIST_LIMIT, requested));
         String sort = event.getOption("sort") == null ? "members" : event.getOption("sort").getAsString().toLowerCase(Locale.ROOT);
@@ -381,7 +382,7 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private static String requiredGuildId(SlashCommandEvent event) {
+    private static String requiredGuildId(SlashCommandInteractionEvent event) {
         return event.getOption("guild_id").getAsString();
     }
 

@@ -5,8 +5,9 @@ import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 import java.awt.*;
 import java.time.format.DateTimeFormatter;
@@ -14,11 +15,11 @@ import java.time.format.DateTimeFormatter;
 public class ServerInfo extends Command {
 
     public ServerInfo() {
-        super(new CommandData("serverinfo", "Get the server's information"));
+        super(Commands.slash("serverinfo", "Get the server's information"));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         Guild guild = event.getGuild();
 
         if (guild == null) {

@@ -7,8 +7,9 @@ import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
 import java.awt.*;
@@ -21,7 +22,7 @@ public class Premium extends Command {
     private static final int DEFAULT_TRIAL_DAYS = 7;
 
     public Premium() {
-        super(new CommandData("premium", "Get the server's premium information")
+        super(Commands.slash("premium", "Get the server's premium information")
                 .addSubcommands(
                         new SubcommandData("status", "Show premium status"),
                         new SubcommandData("trial", "Start a 7-day premium trial")
@@ -29,7 +30,7 @@ public class Premium extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         Guild guild = event.getGuild();
 
         if (guild == null) {

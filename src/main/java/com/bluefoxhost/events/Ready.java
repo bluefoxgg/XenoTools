@@ -7,7 +7,7 @@ import com.bluefoxhost.services.discord.ShardedClient;
 import com.bluefoxhost.services.discord.SingleJdaClient;
 import com.bluefoxhost.util.LogHelper;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.events.ReadyEvent;
+import net.dv8tion.jda.api.events.session.ReadyEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.sql.SQLException;

@@ -128,7 +128,7 @@ public class XenoTools {
         DiscordClient discordClient;
         if (shardingEnabled) {
             DefaultShardManagerBuilder builder = createShardBuilder(token);
-            builder.addEventListeners(createEventListeners(databaseService, commandRegistry, presenceService));
+            builder.addEventListeners((Object[]) createEventListeners(databaseService, commandRegistry, presenceService));
             int shardTotal = parseInt(dotenv.get(SHARD_TOTAL_ENV, "0"), 0);
             if (shardTotal > 0) {
                 trySetShardTotal(builder, shardTotal);
@@ -159,7 +159,7 @@ public class XenoTools {
             logger.info("Sharding enabled | cluster=" + clusterId + " | localShards=" + localShardIds + " | totalShards=" + resolvedShardTotal);
         } else {
             JDABuilder builder = createBuilder(token);
-            builder.addEventListeners(createEventListeners(databaseService, commandRegistry, presenceService));
+            builder.addEventListeners((Object[]) createEventListeners(databaseService, commandRegistry, presenceService));
             JDA jda = builder.build().awaitReady();
             SingleJdaClient singleClient = new SingleJdaClient(jda);
             singleClient.setLastReadyAtMs(System.currentTimeMillis());
@@ -262,7 +262,7 @@ public class XenoTools {
                 CacheFlag.VOICE_STATE,
                 CacheFlag.ACTIVITY,
                 CacheFlag.CLIENT_STATUS,
-                CacheFlag.EMOTE,
+                CacheFlag.EMOJI,
                 CacheFlag.ONLINE_STATUS,
                 CacheFlag.ROLE_TAGS
         );
@@ -278,7 +278,7 @@ public class XenoTools {
                 CacheFlag.VOICE_STATE,
                 CacheFlag.ACTIVITY,
                 CacheFlag.CLIENT_STATUS,
-                CacheFlag.EMOTE,
+                CacheFlag.EMOJI,
                 CacheFlag.ONLINE_STATUS,
                 CacheFlag.ROLE_TAGS
         );

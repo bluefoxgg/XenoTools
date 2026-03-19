@@ -3,19 +3,20 @@ package com.bluefoxhost.commands.general;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 import java.lang.management.ManagementFactory;
 import java.util.concurrent.TimeUnit;
 
 public class Health extends Command {
     public Health() {
-        super(new CommandData("health", "Show bot health status"));
+        super(Commands.slash("health", "Show bot health status"));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         long uptimeMs = ManagementFactory.getRuntimeMXBean().getUptime();
         long days = TimeUnit.MILLISECONDS.toDays(uptimeMs);
         long hours = TimeUnit.MILLISECONDS.toHours(uptimeMs) % 24;

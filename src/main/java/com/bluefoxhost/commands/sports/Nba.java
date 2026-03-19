@@ -3,9 +3,10 @@ package com.bluefoxhost.commands.sports;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -30,14 +31,14 @@ public class Nba extends Command {
     private final String apiKey;
 
     public Nba() {
-        super(new CommandData("nba", "NBA player quick lookup")
+        super(Commands.slash("nba", "NBA player quick lookup")
                 .addOption(OptionType.STRING, "player", "Player name (example: luka)", true));
         Dotenv dotenv = Dotenv.load();
         this.apiKey = valueOrEmpty(dotenv.get("BALLDONTLIE_API_KEY"));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         String query = event.getOption("player") == null ? "" : valueOrEmpty(event.getOption("player").getAsString()).trim();
         if (query.isEmpty()) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
