@@ -16,22 +16,22 @@ import com.bluefoxhost.commands.general.Help;
 import com.bluefoxhost.commands.general.IPLookup;
 import com.bluefoxhost.commands.general.Language;
 import com.bluefoxhost.commands.general.MCServer;
-import com.bluefoxhost.commands.sports.Nba;
 import com.bluefoxhost.commands.general.Ping;
 import com.bluefoxhost.commands.general.Remind;
 import com.bluefoxhost.commands.general.ServerInfo;
 import com.bluefoxhost.commands.general.Stats;
 import com.bluefoxhost.commands.general.UserInfo;
+import com.bluefoxhost.commands.sports.Nba;
 import com.bluefoxhost.events.GuildJoin;
 import com.bluefoxhost.events.GuildLeave;
 import com.bluefoxhost.events.Ready;
 import com.bluefoxhost.events.SlashCommand;
 import com.bluefoxhost.events.CopilotInteraction;
 import com.bluefoxhost.events.VoiceChannelDelete;
+import com.bluefoxhost.services.AiService;
 import com.bluefoxhost.services.CommandRegistry;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
-import com.bluefoxhost.services.AiService;
 import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.PremiumService;
@@ -100,6 +100,7 @@ public class XenoTools {
             new Premium(),
             new Counter()
     };
+
     private XenoTools() {
     }
 
@@ -128,7 +129,9 @@ public class XenoTools {
         DiscordClient discordClient;
         if (shardingEnabled) {
             DefaultShardManagerBuilder builder = createShardBuilder(token);
-            builder.addEventListeners((Object[]) createEventListeners(databaseService, commandRegistry, presenceService));
+            builder.addEventListeners(
+                    (Object[]) createEventListeners(databaseService, commandRegistry, presenceService)
+            );
             int shardTotal = parseInt(dotenv.get(SHARD_TOTAL_ENV, "0"), 0);
             if (shardTotal > 0) {
                 trySetShardTotal(builder, shardTotal);
@@ -156,10 +159,19 @@ public class XenoTools {
                 shardedClient.markReady(shardId);
             }
             discordClient = shardedClient;
-            logger.info("Sharding enabled | cluster=" + clusterId + " | localShards=" + localShardIds + " | totalShards=" + resolvedShardTotal);
+            logger.info(
+                    "Sharding enabled | cluster="
+                            + clusterId
+                            + " | localShards="
+                            + localShardIds
+                            + " | totalShards="
+                            + resolvedShardTotal
+            );
         } else {
             JDABuilder builder = createBuilder(token);
-            builder.addEventListeners((Object[]) createEventListeners(databaseService, commandRegistry, presenceService));
+            builder.addEventListeners(
+                    (Object[]) createEventListeners(databaseService, commandRegistry, presenceService)
+            );
             JDA jda = builder.build().awaitReady();
             SingleJdaClient singleClient = new SingleJdaClient(jda);
             singleClient.setLastReadyAtMs(System.currentTimeMillis());
@@ -168,7 +180,16 @@ public class XenoTools {
             logger.info("Guilds loaded: " + jda.getGuilds().size());
         }
 
-        AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService, aiService, discordClient));
+        AppContextHolder.initialize(
+                new AppContext(
+                        databaseService,
+                        commandRegistry,
+                        counterService,
+                        presenceService,
+                        aiService,
+                        discordClient
+                )
+        );
         OwnerAlertService.attachDiscordClient(discordClient);
         premiumService.initialize();
         presenceService.initialize(discordClient);
@@ -177,7 +198,13 @@ public class XenoTools {
         startRuntimeHeartbeat(databaseService, discordClient, clusterId);
         if (databaseService.tryAcquireDistributedLock("command_upsert_lock", 2)) {
             try {
-                discordClient.upsertCommands(commandRegistry.registeredCommands().stream().map(Command::getCommandData).collect(java.util.stream.Collectors.toList()));
+                discordClient.upsertCommands(
+                        commandRegistry
+                                .registeredCommands()
+                                .stream()
+                                .map(Command::getCommandData)
+                                .collect(java.util.stream.Collectors.toList())
+                );
             } finally {
                 databaseService.releaseDistributedLock("command_upsert_lock");
             }
