@@ -8,6 +8,7 @@ import org.json.JSONObject;
 import java.awt.Color;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -23,11 +24,21 @@ public class NbaGamesHandler {
     public void handle(SlashCommandInteractionEvent event) {
         String date = NbaApiClient.valueOrEmpty(event.getOption("date") == null ? null : event.getOption("date").getAsString()).trim();
         String teamQueryRaw = NbaApiClient.valueOrEmpty(event.getOption("team") == null ? null : event.getOption("team").getAsString()).trim();
-        String teamQuery = teamQueryRaw.toLowerCase(Locale.ROOT);
         int limit = event.getOption("limit") == null ? 10 : (int) event.getOption("limit").getAsLong();
         limit = Math.max(1, Math.min(25, limit));
         String today = LocalDate.now(ZoneOffset.UTC).toString();
-        boolean teamSeasonMode = !teamQuery.isEmpty() && date.isEmpty();
+        boolean teamSeasonMode = !teamQueryRaw.isEmpty() && date.isEmpty();
+
+        if (!date.isEmpty() && !isValidIsoDate(date)) {
+            event.getHook().editOriginalEmbeds(
+                    new CustomEmbedBuilder()
+                            .setTitle("NBA Games")
+                            .setDescription("Invalid date format. Use `YYYY-MM-DD`.")
+                            .setColor(Color.ORANGE)
+                            .build()
+            ).queue();
+            return;
+        }
         if (date.isEmpty()) {
             date = today;
         }
@@ -35,14 +46,16 @@ public class NbaGamesHandler {
         try {
             JSONArray games;
             String title;
+            String resolvedTeamName = "";
+            String teamQuery = teamQueryRaw.toLowerCase(Locale.ROOT);
             if (teamSeasonMode) {
-                JSONArray teams = apiClient.fetchTeams();
-                JSONObject team = resolveTeam(teams, teamQuery);
+                JSONArray teams = apiClient.fetchTeamsCached();
+                JSONObject team = NbaApiClient.resolveTeam(teams, teamQueryRaw);
                 if (team == null) {
                     event.getHook().editOriginalEmbeds(
                             new CustomEmbedBuilder()
                                     .setTitle("NBA Games")
-                                    .setDescription("Could not find team: `" + teamQueryRaw + "`.")
+                                    .setDescription("Could not find team: `" + teamQueryRaw + "`. Try abbreviation like `LAL`.")
                                     .setColor(Color.ORANGE)
                                     .build()
                     ).queue();
@@ -50,6 +63,7 @@ public class NbaGamesHandler {
                 }
                 int teamId = team.optInt("id", 0);
                 String teamName = team.optString("full_name", team.optString("name", teamQueryRaw));
+                resolvedTeamName = teamName;
                 String seasonEnd = seasonEndDate(today);
                 games = apiClient.fetchTeamGamesInRange(teamId, today, seasonEnd, limit);
                 title = "NBA Upcoming • " + teamName;
@@ -102,10 +116,16 @@ public class NbaGamesHandler {
             }
 
             if (lines.isEmpty()) {
+                String emptyMessage;
+                if (teamSeasonMode) {
+                    emptyMessage = "No upcoming games found for `" + resolvedTeamName + "` through season end.";
+                } else {
+                    emptyMessage = "No games found for `" + date + "`" + (teamQuery.isEmpty() ? "." : " with team filter `" + teamQueryRaw + "`.");
+                }
                 event.getHook().editOriginalEmbeds(
                         new CustomEmbedBuilder()
                                 .setTitle("NBA Games")
-                                .setDescription("No games found for `" + date + "`" + (teamQuery.isEmpty() ? "." : " with team filter `" + teamQueryRaw + "`."))
+                                .setDescription(emptyMessage)
                                 .setColor(Color.ORANGE)
                                 .build()
                 ).queue();
@@ -122,31 +142,11 @@ public class NbaGamesHandler {
             event.getHook().editOriginalEmbeds(
                     new CustomEmbedBuilder()
                             .setTitle("Error")
-                            .setDescription("Failed to fetch NBA games.")
+                            .setDescription("Failed to fetch NBA games. " + NbaApiClient.apiErrorForUser(e))
                             .setColor(Color.RED)
                             .build()
             ).queue();
         }
-    }
-
-    private static JSONObject resolveTeam(JSONArray teams, String queryLower) {
-        JSONObject containsCandidate = null;
-        for (int i = 0; i < teams.length(); i++) {
-            JSONObject team = teams.optJSONObject(i);
-            if (team == null) {
-                continue;
-            }
-            String abbr = team.optString("abbreviation", "").toLowerCase(Locale.ROOT);
-            String name = team.optString("name", "").toLowerCase(Locale.ROOT);
-            String fullName = team.optString("full_name", "").toLowerCase(Locale.ROOT);
-            if (queryLower.equals(abbr) || queryLower.equals(name) || queryLower.equals(fullName)) {
-                return team;
-            }
-            if (containsCandidate == null && (abbr.contains(queryLower) || name.contains(queryLower) || fullName.contains(queryLower))) {
-                containsCandidate = team;
-            }
-        }
-        return containsCandidate;
     }
 
     private static String seasonEndDate(String todayIso) {
@@ -162,5 +162,14 @@ public class NbaGamesHandler {
             endYear = year + 1;
         }
         return LocalDate.of(endYear, 6, 30).toString();
+    }
+
+    private static boolean isValidIsoDate(String value) {
+        try {
+            LocalDate.parse(value);
+            return true;
+        } catch (DateTimeParseException ignored) {
+            return false;
+        }
     }
 }

@@ -17,6 +17,15 @@ public class NbaPlayerHandler {
 
     public void handle(SlashCommandInteractionEvent event) {
         String query = event.getOption("name") == null ? "" : NbaApiClient.valueOrEmpty(event.getOption("name").getAsString()).trim();
+        String seasonType = NbaApiClient.valueOrEmpty(event.getOption("season_type") == null ? null : event.getOption("season_type").getAsString()).trim();
+        boolean explicitSeason = event.getOption("season") != null;
+        int season = explicitSeason
+                ? (int) event.getOption("season").getAsLong()
+                : NbaApiClient.currentNbaSeason();
+        if (seasonType.isEmpty()) {
+            seasonType = "regular";
+        }
+
         if (query.isEmpty()) {
             event.getHook().editOriginalEmbeds(
                     new CustomEmbedBuilder()
@@ -52,12 +61,12 @@ public class NbaPlayerHandler {
             String conference = team == null ? "Unknown" : NbaApiClient.valueOrEmpty(team.optString("conference", "Unknown"));
             String division = team == null ? "Unknown" : NbaApiClient.valueOrEmpty(team.optString("division", "Unknown"));
 
-            int season = NbaApiClient.currentNbaSeason();
-            JSONObject seasonAverages = apiClient.fetchSeasonAverages(playerId, season);
-            if (seasonAverages == null) {
+            JSONObject seasonAverages = apiClient.fetchSeasonAverages(playerId, season, seasonType);
+            int seasonUsed = season;
+            if (seasonAverages == null && !explicitSeason && "regular".equalsIgnoreCase(seasonType)) {
                 seasonAverages = apiClient.fetchSeasonAverages(playerId, season - 1);
                 if (seasonAverages != null) {
-                    season = season - 1;
+                    seasonUsed = season - 1;
                 }
             }
 
@@ -77,12 +86,17 @@ public class NbaPlayerHandler {
                         .setField("PTS", NbaApiClient.statValue(stats, "pts"), true)
                         .setField("REB", NbaApiClient.statValue(stats, "reb"), true)
                         .setField("AST", NbaApiClient.statValue(stats, "ast"), true)
+                        .setField("STL", NbaApiClient.statValue(stats, "stl"), true)
+                        .setField("BLK", NbaApiClient.statValue(stats, "blk"), true)
+                        .setField("TOV", NbaApiClient.statValueFlexible(stats, "turnover", "tov"), true)
+                        .setField("MIN", NbaApiClient.displayOrDash(NbaApiClient.valueOrEmpty(stats.optString("min", "-"))), true)
+                        .setField("GP", String.valueOf(NbaApiClient.readInt(stats, "games_played", "gp")), true)
                         .setField("FG%", NbaApiClient.percentValue(stats, "fg_pct"), true)
                         .setField("3P%", NbaApiClient.percentValue(stats, "fg3_pct"), true)
                         .setField("FT%", NbaApiClient.percentValue(stats, "ft_pct"), true)
-                        .setField("Season", String.valueOf(season), true);
+                        .setField("Season", seasonUsed + " (" + seasonType + ")", true);
             } else {
-                embedBuilder.setField("Season", "No season stats available", true);
+                embedBuilder.setField("Season", "No season stats available for " + season + " (" + seasonType + ")", false);
             }
 
             List<String> suggestions = NbaApiClient.topAlternativeNames(players, query, playerName);
@@ -95,7 +109,7 @@ public class NbaPlayerHandler {
             event.getHook().editOriginalEmbeds(
                     new CustomEmbedBuilder()
                             .setTitle("Error")
-                            .setDescription("Failed to fetch NBA player data. Try again in a moment.")
+                            .setDescription("Failed to fetch NBA player data. " + NbaApiClient.apiErrorForUser(e))
                             .setColor(Color.RED)
                             .build()
             ).queue();

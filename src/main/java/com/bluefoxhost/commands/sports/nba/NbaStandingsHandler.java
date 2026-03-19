@@ -8,7 +8,6 @@ import org.json.JSONObject;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 public class NbaStandingsHandler {
     private final NbaApiClient apiClient;
@@ -35,18 +34,45 @@ public class NbaStandingsHandler {
 
             List<String> east = new ArrayList<>();
             List<String> west = new ArrayList<>();
+            List<JSONObject> rows = new ArrayList<>();
             for (int i = 0; i < standings.length(); i++) {
                 JSONObject row = standings.optJSONObject(i);
                 if (row == null) {
                     continue;
                 }
+                rows.add(row);
+            }
+
+            rows.sort((left, right) -> {
+                int leftConference = conferenceSortKey(left);
+                int rightConference = conferenceSortKey(right);
+                if (leftConference != rightConference) {
+                    return Integer.compare(leftConference, rightConference);
+                }
+
+                int leftRank = standingRankSortKey(left);
+                int rightRank = standingRankSortKey(right);
+                if (leftRank != rightRank) {
+                    return Integer.compare(leftRank, rightRank);
+                }
+
+                int leftWins = NbaApiClient.readInt(left, "wins", "win", "w");
+                int rightWins = NbaApiClient.readInt(right, "wins", "win", "w");
+                return Integer.compare(rightWins, leftWins);
+            });
+
+            for (JSONObject row : rows) {
                 JSONObject team = row.optJSONObject("team");
                 String abbr = team == null ? "TEAM" : team.optString("abbreviation", "TEAM");
                 String conf = team == null ? row.optString("conference", "") : team.optString("conference", row.optString("conference", ""));
-                int wins = readInt(row, "wins", "win", "w");
-                int losses = readInt(row, "losses", "loss", "l");
-                int rank = readInt(row, "conference_rank", "rank", "conference_position");
+                int wins = NbaApiClient.readInt(row, "wins", "win", "w");
+                int losses = NbaApiClient.readInt(row, "losses", "loss", "l");
+                int rank = NbaApiClient.readInt(row, "conference_rank", "rank", "conference_position");
+                String conferenceRecord = NbaApiClient.valueOrEmpty(row.optString("conference_record", ""));
                 String line = (rank > 0 ? rank + ". " : "") + abbr + " " + wins + "-" + losses;
+                if (!conferenceRecord.isEmpty()) {
+                    line += " (`" + conferenceRecord + "` conf)";
+                }
 
                 if ("east".equalsIgnoreCase(conf)) {
                     east.add(line);
@@ -73,23 +99,11 @@ public class NbaStandingsHandler {
             event.getHook().editOriginalEmbeds(
                     new CustomEmbedBuilder()
                             .setTitle("Error")
-                            .setDescription("Failed to fetch NBA standings.")
+                            .setDescription("Failed to fetch NBA standings. " + NbaApiClient.apiErrorForUser(e))
                             .setColor(Color.RED)
                             .build()
             ).queue();
         }
-    }
-
-    private static int readInt(JSONObject obj, String... keys) {
-        for (String key : keys) {
-            if (obj.has(key)) {
-                try {
-                    return obj.getInt(key);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        return 0;
     }
 
     private static List<String> truncate(List<String> input, int max) {
@@ -101,5 +115,16 @@ public class NbaStandingsHandler {
             }
         }
         return out;
+    }
+
+    private static int conferenceSortKey(JSONObject row) {
+        JSONObject team = row.optJSONObject("team");
+        String conf = team == null ? row.optString("conference", "") : team.optString("conference", row.optString("conference", ""));
+        return "east".equalsIgnoreCase(conf) ? 0 : 1;
+    }
+
+    private static int standingRankSortKey(JSONObject row) {
+        int rank = NbaApiClient.readInt(row, "conference_rank", "rank", "conference_position");
+        return rank <= 0 ? Integer.MAX_VALUE : rank;
     }
 }

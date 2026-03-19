@@ -9,6 +9,7 @@ import com.bluefoxhost.services.AiService;
 import com.bluefoxhost.services.discord.DiscordClient;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
@@ -68,4 +69,8 @@ public abstract class Command extends ListenerAdapter {
     }
 
     public abstract void execute(SlashCommandInteractionEvent event);
+
+    public void autocomplete(CommandAutoCompleteInteractionEvent event) {
+        // Optional per-command autocomplete handling.
+    }
 }

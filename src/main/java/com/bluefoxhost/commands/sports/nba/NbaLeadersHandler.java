@@ -18,12 +18,13 @@ public class NbaLeadersHandler {
 
     public void handle(SlashCommandInteractionEvent event) {
         String stat = NbaApiClient.valueOrEmpty(event.getOption("stat") == null ? null : event.getOption("stat").getAsString()).trim();
+        String seasonType = NbaApiClient.valueOrEmpty(event.getOption("season_type") == null ? null : event.getOption("season_type").getAsString()).trim();
         int season = event.getOption("season") == null ? NbaApiClient.currentNbaSeason() : (int) event.getOption("season").getAsLong();
         int limit = event.getOption("limit") == null ? 10 : (int) event.getOption("limit").getAsLong();
         limit = Math.max(1, Math.min(15, limit));
 
         try {
-            JSONArray leaders = apiClient.fetchLeaders(season, stat);
+            JSONArray leaders = apiClient.fetchLeaders(season, stat, seasonType);
             if (leaders == null || leaders.length() == 0) {
                 event.getHook().editOriginalEmbeds(
                         new CustomEmbedBuilder()
@@ -49,17 +50,25 @@ public class NbaLeadersHandler {
                     name = "Unknown Player";
                 }
 
-                double value = readDouble(row, stat, "value", "stat_value", "average");
+                JSONObject team = row.optJSONObject("team");
+                String teamAbbr = team == null ? "" : NbaApiClient.valueOrEmpty(team.optString("abbreviation", ""));
+                int rank = NbaApiClient.readInt(row, "rank");
+                double value = NbaApiClient.readDouble(row, stat, "value", "stat_value", "average");
                 String formattedValue = value > 0 ? String.format(java.util.Locale.US, "%.1f", value) : "-";
-                lines.add((lines.size() + 1) + ". " + name + " • " + formattedValue);
+                int rankValue = rank > 0 ? rank : (lines.size() + 1);
+                int gamesPlayed = NbaApiClient.readInt(row, "games_played", "gp");
+                String gamesSuffix = gamesPlayed > 0 ? " • GP " + gamesPlayed : "";
+                String teamSuffix = teamAbbr.isEmpty() ? "" : " (" + teamAbbr + ")";
+                lines.add(rankValue + ". " + name + teamSuffix + " • " + formattedValue + gamesSuffix);
                 if (lines.size() >= limit) {
                     break;
                 }
             }
 
+            String displaySeasonType = seasonType.isEmpty() ? "regular" : seasonType;
             event.getHook().editOriginalEmbeds(
                     new CustomEmbedBuilder()
-                            .setTitle("NBA Leaders • " + season)
+                            .setTitle("NBA Leaders • " + season + " (" + displaySeasonType + ")")
                             .setDescription("Stat: `" + stat + "`\n\n" + String.join("\n", lines))
                             .build()
             ).queue();
@@ -67,22 +76,10 @@ public class NbaLeadersHandler {
             event.getHook().editOriginalEmbeds(
                     new CustomEmbedBuilder()
                             .setTitle("Error")
-                            .setDescription("Failed to fetch NBA leaders.")
+                            .setDescription("Failed to fetch NBA leaders. " + NbaApiClient.apiErrorForUser(e))
                             .setColor(Color.RED)
                             .build()
             ).queue();
         }
-    }
-
-    private static double readDouble(JSONObject obj, String... keys) {
-        for (String key : keys) {
-            if (obj.has(key)) {
-                try {
-                    return obj.getDouble(key);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        return 0.0d;
     }
 }

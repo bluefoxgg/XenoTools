@@ -4,9 +4,11 @@ import com.bluefoxhost.services.CommandRegistry;
 import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.LogHelper;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
+import java.util.Collections;
 import java.util.logging.Logger;
 
 public class SlashCommand extends ListenerAdapter {
@@ -52,5 +54,19 @@ public class SlashCommand extends ListenerAdapter {
                 ? "0/1"
                 : event.getJDA().getShardInfo().getShardId() + "/" + event.getJDA().getShardInfo().getShardTotal();
         logger.info("Slash command | shard=" + shard + " | guild=" + guild + " | user=" + user + " | command=" + command);
+    }
+
+    @Override
+    public void onCommandAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
+        try {
+            commandRegistry.handle(event);
+        } catch (Exception ignored) {
+            if (!event.isAcknowledged()) {
+                event.replyChoices(Collections.emptyList()).queue(
+                        success -> {},
+                        failure -> {}
+                );
+            }
+        }
     }
 }

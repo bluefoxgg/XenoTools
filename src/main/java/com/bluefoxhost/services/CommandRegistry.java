@@ -1,6 +1,7 @@
 package com.bluefoxhost.services;
 
 import com.bluefoxhost.commands.Command;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 
 import java.util.Collection;
@@ -33,6 +34,13 @@ public class CommandRegistry {
         Command command = commands.get(event.getName());
         if (command != null) {
             command.execute(event);
+        }
+    }
+
+    public void handle(CommandAutoCompleteInteractionEvent event) {
+        Command command = commands.get(event.getName());
+        if (command != null) {
+            command.autocomplete(event);
         }
     }
 }

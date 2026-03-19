@@ -7,20 +7,39 @@ import okhttp3.Response;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 public class NbaApiClient {
+    private static final String BASE_URL = "https://api.balldontlie.io/nba/v1";
+    private static final long TEAMS_CACHE_TTL_MS = TimeUnit.HOURS.toMillis(6);
     private static final OkHttpClient HTTP_CLIENT = new OkHttpClient.Builder()
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)
             .build();
 
     private final String apiKey;
+    private volatile JSONArray cachedTeams;
+    private volatile long cachedTeamsAtMs;
 
     public NbaApiClient(String apiKey) {
         this.apiKey = valueOrEmpty(apiKey);
+    }
+
+    public static class ApiException extends Exception {
+        private final int statusCode;
+
+        public ApiException(int statusCode, String message) {
+            super(message);
+            this.statusCode = statusCode;
+        }
+
+        public int getStatusCode() {
+            return statusCode;
+        }
     }
 
     public boolean isConfigured() {
@@ -28,7 +47,7 @@ public class NbaApiClient {
     }
 
     public JSONArray searchPlayers(String query) throws Exception {
-        HttpUrl url = HttpUrl.parse("https://api.balldontlie.io/v1/players")
+        HttpUrl url = HttpUrl.parse(BASE_URL + "/players")
                 .newBuilder()
                 .addQueryParameter("search", query)
                 .addQueryParameter("per_page", "25")
@@ -37,8 +56,29 @@ public class NbaApiClient {
         return body == null ? new JSONArray() : body.optJSONArray("data");
     }
 
+    public JSONArray searchPlayersForAutocomplete(String query) throws Exception {
+        HttpUrl activeUrl = HttpUrl.parse(BASE_URL + "/players/active")
+                .newBuilder()
+                .addQueryParameter("search", query)
+                .addQueryParameter("per_page", "25")
+                .build();
+        try {
+            JSONObject body = getJson(activeUrl);
+            JSONArray data = body == null ? new JSONArray() : body.optJSONArray("data");
+            if (data != null && data.length() > 0) {
+                return data;
+            }
+        } catch (ApiException e) {
+            // Fallback to /players for older tiers or temporary endpoint restrictions.
+            if (e.getStatusCode() != 401 && e.getStatusCode() != 403) {
+                throw e;
+            }
+        }
+        return searchPlayers(query);
+    }
+
     public JSONObject fetchSeasonAverages(int playerId, int season) throws Exception {
-        HttpUrl primaryUrl = HttpUrl.parse("https://api.balldontlie.io/nba/v1/season_averages/general")
+        HttpUrl primaryUrl = HttpUrl.parse(BASE_URL + "/season_averages/general")
                 .newBuilder()
                 .addQueryParameter("season", String.valueOf(season))
                 .addQueryParameter("season_type", "regular")
@@ -51,7 +91,7 @@ public class NbaApiClient {
             return parsed;
         }
 
-        HttpUrl fallbackUrl = HttpUrl.parse("https://api.balldontlie.io/nba/v1/season_averages/general")
+        HttpUrl fallbackUrl = HttpUrl.parse(BASE_URL + "/season_averages/general")
                 .newBuilder()
                 .addQueryParameter("season", String.valueOf(season))
                 .addQueryParameter("season_type", "regular")
@@ -62,8 +102,37 @@ public class NbaApiClient {
         return parseSeasonAverageResponse(body);
     }
 
+    public JSONObject fetchSeasonAverages(int playerId, int season, String seasonType) throws Exception {
+        String normalizedSeasonType = valueOrEmpty(seasonType).trim();
+        if (normalizedSeasonType.isEmpty()) {
+            normalizedSeasonType = "regular";
+        }
+        HttpUrl primaryUrl = HttpUrl.parse(BASE_URL + "/season_averages/general")
+                .newBuilder()
+                .addQueryParameter("season", String.valueOf(season))
+                .addQueryParameter("season_type", normalizedSeasonType)
+                .addQueryParameter("type", "base")
+                .addQueryParameter("player_ids[]", String.valueOf(playerId))
+                .build();
+        JSONObject body = getJson(primaryUrl);
+        JSONObject parsed = parseSeasonAverageResponse(body);
+        if (parsed != null) {
+            return parsed;
+        }
+
+        HttpUrl fallbackUrl = HttpUrl.parse(BASE_URL + "/season_averages/general")
+                .newBuilder()
+                .addQueryParameter("season", String.valueOf(season))
+                .addQueryParameter("season_type", normalizedSeasonType)
+                .addQueryParameter("type", "base")
+                .addQueryParameter("player_ids", String.valueOf(playerId))
+                .build();
+        body = getJson(fallbackUrl);
+        return parseSeasonAverageResponse(body);
+    }
+
     public JSONArray fetchGames(String date, int limit) throws Exception {
-        HttpUrl url = HttpUrl.parse("https://api.balldontlie.io/v1/games")
+        HttpUrl url = HttpUrl.parse(BASE_URL + "/games")
                 .newBuilder()
                 .addQueryParameter("dates[]", date)
                 .addQueryParameter("per_page", String.valueOf(Math.max(1, Math.min(limit, 100))))
@@ -73,12 +142,29 @@ public class NbaApiClient {
     }
 
     public JSONArray fetchTeams() throws Exception {
-        HttpUrl url = HttpUrl.parse("https://api.balldontlie.io/v1/teams")
+        HttpUrl url = HttpUrl.parse(BASE_URL + "/teams")
                 .newBuilder()
                 .addQueryParameter("per_page", "100")
                 .build();
         JSONObject body = getJson(url);
         return body == null ? new JSONArray() : body.optJSONArray("data");
+    }
+
+    public JSONArray fetchTeamsCached() throws Exception {
+        JSONArray localCache = cachedTeams;
+        long now = System.currentTimeMillis();
+        if (localCache != null && (now - cachedTeamsAtMs) < TEAMS_CACHE_TTL_MS) {
+            return localCache;
+        }
+        synchronized (this) {
+            if (cachedTeams != null && (now - cachedTeamsAtMs) < TEAMS_CACHE_TTL_MS) {
+                return cachedTeams;
+            }
+            JSONArray teams = fetchTeams();
+            cachedTeams = teams == null ? new JSONArray() : teams;
+            cachedTeamsAtMs = now;
+            return cachedTeams;
+        }
     }
 
     public JSONArray fetchTeamGamesInRange(int teamId, String startDate, String endDate, int limit) throws Exception {
@@ -87,7 +173,7 @@ public class NbaApiClient {
         int safeLimit = Math.max(1, Math.min(limit, 100));
 
         while (out.length() < safeLimit) {
-            HttpUrl.Builder builder = HttpUrl.parse("https://api.balldontlie.io/v1/games")
+            HttpUrl.Builder builder = HttpUrl.parse(BASE_URL + "/games")
                     .newBuilder()
                     .addQueryParameter("team_ids[]", String.valueOf(teamId))
                     .addQueryParameter("start_date", startDate)
@@ -124,7 +210,7 @@ public class NbaApiClient {
     }
 
     public JSONArray fetchStandings(int season) throws Exception {
-        HttpUrl url = HttpUrl.parse("https://api.balldontlie.io/v1/standings")
+        HttpUrl url = HttpUrl.parse(BASE_URL + "/standings")
                 .newBuilder()
                 .addQueryParameter("season", String.valueOf(season))
                 .addQueryParameter("per_page", "100")
@@ -133,14 +219,130 @@ public class NbaApiClient {
         return body == null ? new JSONArray() : body.optJSONArray("data");
     }
 
-    public JSONArray fetchLeaders(int season, String statType) throws Exception {
-        HttpUrl url = HttpUrl.parse("https://api.balldontlie.io/v1/leaders")
+    public JSONArray fetchLeaders(int season, String statType, String seasonType) throws Exception {
+        HttpUrl.Builder builder = HttpUrl.parse(BASE_URL + "/leaders")
                 .newBuilder()
                 .addQueryParameter("season", String.valueOf(season))
-                .addQueryParameter("stat_type", statType)
+                .addQueryParameter("stat_type", statType);
+        String normalizedSeasonType = valueOrEmpty(seasonType).trim();
+        if (!normalizedSeasonType.isEmpty()) {
+            builder.addQueryParameter("season_type", normalizedSeasonType);
+        }
+        JSONObject body = getJson(builder.build());
+        return body == null ? new JSONArray() : body.optJSONArray("data");
+    }
+
+    public JSONArray fetchLiveBoxScores() throws Exception {
+        HttpUrl url = HttpUrl.parse(BASE_URL + "/box_scores/live")
+                .newBuilder()
                 .build();
         JSONObject body = getJson(url);
         return body == null ? new JSONArray() : body.optJSONArray("data");
+    }
+
+    public JSONArray fetchPlayerInjuries(Integer teamId, int limit) throws Exception {
+        JSONArray out = new JSONArray();
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        String cursor = null;
+
+        while (out.length() < safeLimit) {
+            HttpUrl.Builder builder = HttpUrl.parse(BASE_URL + "/player_injuries")
+                    .newBuilder()
+                    .addQueryParameter("per_page", "100");
+            if (teamId != null && teamId > 0) {
+                builder.addQueryParameter("team_ids[]", String.valueOf(teamId));
+            }
+            if (cursor != null && !cursor.isEmpty()) {
+                builder.addQueryParameter("cursor", cursor);
+            }
+            JSONObject body = getJson(builder.build());
+            if (body == null) {
+                break;
+            }
+
+            JSONArray data = body.optJSONArray("data");
+            if (data == null || data.length() == 0) {
+                break;
+            }
+            for (int i = 0; i < data.length() && out.length() < safeLimit; i++) {
+                out.put(data.optJSONObject(i));
+            }
+
+            JSONObject meta = body.optJSONObject("meta");
+            if (meta == null || !meta.has("next_cursor")) {
+                break;
+            }
+            cursor = String.valueOf(meta.opt("next_cursor"));
+            if ("null".equalsIgnoreCase(cursor) || cursor.trim().isEmpty()) {
+                break;
+            }
+        }
+
+        return out;
+    }
+
+    public JSONArray fetchPlayerStatsForSeason(int playerId, int season, int limit) throws Exception {
+        JSONArray out = new JSONArray();
+        int safeLimit = Math.max(1, Math.min(limit, 50));
+        String cursor = null;
+
+        while (out.length() < safeLimit) {
+            HttpUrl.Builder builder = HttpUrl.parse(BASE_URL + "/stats")
+                    .newBuilder()
+                    .addQueryParameter("player_ids[]", String.valueOf(playerId))
+                    .addQueryParameter("seasons[]", String.valueOf(season))
+                    .addQueryParameter("per_page", "100");
+            if (cursor != null && !cursor.isEmpty()) {
+                builder.addQueryParameter("cursor", cursor);
+            }
+            JSONObject body = getJson(builder.build());
+            if (body == null) {
+                break;
+            }
+            JSONArray data = body.optJSONArray("data");
+            if (data == null || data.length() == 0) {
+                break;
+            }
+            for (int i = 0; i < data.length() && out.length() < safeLimit; i++) {
+                out.put(data.optJSONObject(i));
+            }
+
+            JSONObject meta = body.optJSONObject("meta");
+            if (meta == null || !meta.has("next_cursor")) {
+                break;
+            }
+            cursor = String.valueOf(meta.opt("next_cursor"));
+            if ("null".equalsIgnoreCase(cursor) || cursor.trim().isEmpty()) {
+                break;
+            }
+        }
+
+        return out;
+    }
+
+    public static JSONObject resolveTeam(JSONArray teams, String queryRaw) {
+        String queryLower = normalize(queryRaw);
+        if (queryLower.isEmpty()) {
+            return null;
+        }
+        JSONObject containsCandidate = null;
+        for (int i = 0; i < teams.length(); i++) {
+            JSONObject team = teams.optJSONObject(i);
+            if (team == null) {
+                continue;
+            }
+            String abbr = normalize(team.optString("abbreviation", ""));
+            String name = normalize(team.optString("name", ""));
+            String city = normalize(team.optString("city", ""));
+            String fullName = normalize(team.optString("full_name", ""));
+            if (queryLower.equals(abbr) || queryLower.equals(name) || queryLower.equals(fullName)) {
+                return team;
+            }
+            if (containsCandidate == null && (abbr.contains(queryLower) || name.contains(queryLower) || city.contains(queryLower) || fullName.contains(queryLower))) {
+                containsCandidate = team;
+            }
+        }
+        return containsCandidate;
     }
 
     public static int currentNbaSeason() {
@@ -207,10 +409,35 @@ public class NbaApiClient {
                 .header("Authorization", apiKey)
                 .build();
         try (Response response = HTTP_CLIENT.newCall(request).execute()) {
-            if (!response.isSuccessful() || response.body() == null) {
+            String responseBody = response.body() == null ? "" : response.body().string();
+            if (!response.isSuccessful()) {
+                String message = parseApiErrorMessage(responseBody);
+                throw new ApiException(response.code(), message);
+            }
+            if (responseBody.isEmpty()) {
                 return null;
             }
-            return new JSONObject(response.body().string());
+            return new JSONObject(responseBody);
+        }
+    }
+
+    private static String parseApiErrorMessage(String responseBody) {
+        if (responseBody == null || responseBody.trim().isEmpty()) {
+            return "Request failed with empty response body.";
+        }
+        try {
+            JSONObject body = new JSONObject(responseBody);
+            String err = body.optString("error", "");
+            if (!err.trim().isEmpty()) {
+                return err;
+            }
+            String message = body.optString("message", "");
+            if (!message.trim().isEmpty()) {
+                return message;
+            }
+            return body.toString();
+        } catch (Exception ignored) {
+            return responseBody;
         }
     }
 
@@ -247,7 +474,7 @@ public class NbaApiClient {
 
     private static String normalize(String input) {
         return valueOrEmpty(input)
-                .toLowerCase(java.util.Locale.ROOT)
+                .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9 ]", " ")
                 .replaceAll("\\s+", " ")
                 .trim();
@@ -305,5 +532,76 @@ public class NbaApiClient {
         }
         double raw = stats.optDouble(key, 0.0d);
         return String.format(java.util.Locale.US, "%.1f%%", raw * 100.0d);
+    }
+
+    public static int readInt(JSONObject obj, String... keys) {
+        if (obj == null) {
+            return 0;
+        }
+        for (String key : keys) {
+            if (obj.has(key)) {
+                try {
+                    return obj.getInt(key);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return 0;
+    }
+
+    public static double readDouble(JSONObject obj, String... keys) {
+        if (obj == null) {
+            return 0.0d;
+        }
+        for (String key : keys) {
+            if (obj.has(key)) {
+                try {
+                    return obj.getDouble(key);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return 0.0d;
+    }
+
+    public static String statValueFlexible(JSONObject stats, String... keys) {
+        double value = readDouble(stats, keys);
+        if (value == 0.0d) {
+            boolean foundKey = false;
+            for (String key : keys) {
+                if (stats != null && stats.has(key)) {
+                    foundKey = true;
+                    break;
+                }
+            }
+            if (!foundKey) {
+                return "-";
+            }
+        }
+        return String.format(Locale.US, "%.1f", value);
+    }
+
+    public static String apiErrorForUser(Exception e) {
+        if (e instanceof ApiException) {
+            ApiException apiException = (ApiException) e;
+            int code = apiException.getStatusCode();
+            if (code == 401) {
+                return "API key is invalid or missing permissions for this endpoint.";
+            }
+            if (code == 403) {
+                return "Your API tier does not include this endpoint.";
+            }
+            if (code == 429) {
+                return "Rate limit hit. Please try again in a few seconds.";
+            }
+            if (code >= 500) {
+                return "Sports API is temporarily unavailable. Try again shortly.";
+            }
+            return "Sports API request failed (" + code + ").";
+        }
+        if (e instanceof IOException) {
+            return "Network error while contacting sports API.";
+        }
+        return "Unexpected error while contacting sports API.";
     }
 }
