@@ -98,13 +98,17 @@ public class Nba extends Command {
                     .setField(tr(event, "nba.division"), displayOrDash(division), true);
 
             if (seasonAverages != null) {
+                JSONObject stats = seasonAverages.optJSONObject("stats");
+                if (stats == null) {
+                    stats = seasonAverages;
+                }
                 embedBuilder
-                        .setField(tr(event, "nba.stat_pts"), statValue(seasonAverages, "pts"), true)
-                        .setField(tr(event, "nba.stat_reb"), statValue(seasonAverages, "reb"), true)
-                        .setField(tr(event, "nba.stat_ast"), statValue(seasonAverages, "ast"), true)
-                        .setField(tr(event, "nba.stat_fg_pct"), percentValue(seasonAverages, "fg_pct"), true)
-                        .setField(tr(event, "nba.stat_fg3_pct"), percentValue(seasonAverages, "fg3_pct"), true)
-                        .setField(tr(event, "nba.stat_ft_pct"), percentValue(seasonAverages, "ft_pct"), true)
+                        .setField(tr(event, "nba.stat_pts"), statValue(stats, "pts"), true)
+                        .setField(tr(event, "nba.stat_reb"), statValue(stats, "reb"), true)
+                        .setField(tr(event, "nba.stat_ast"), statValue(stats, "ast"), true)
+                        .setField(tr(event, "nba.stat_fg_pct"), percentValue(stats, "fg_pct"), true)
+                        .setField(tr(event, "nba.stat_fg3_pct"), percentValue(stats, "fg3_pct"), true)
+                        .setField(tr(event, "nba.stat_ft_pct"), percentValue(stats, "ft_pct"), true)
                         .setField(tr(event, "nba.season"), String.valueOf(season), true);
             } else {
                 embedBuilder.setField(tr(event, "nba.season"), tr(event, "nba.no_season_stats"), true);
@@ -136,12 +140,31 @@ public class Nba extends Command {
     }
 
     private JSONObject fetchSeasonAverages(int playerId, int season) throws Exception {
-        HttpUrl url = HttpUrl.parse("https://api.balldontlie.io/v1/season_averages")
+        HttpUrl primaryUrl = HttpUrl.parse("https://api.balldontlie.io/nba/v1/season_averages/general")
                 .newBuilder()
                 .addQueryParameter("season", String.valueOf(season))
+                .addQueryParameter("season_type", "regular")
+                .addQueryParameter("type", "base")
                 .addQueryParameter("player_ids[]", String.valueOf(playerId))
                 .build();
-        JSONObject body = getJson(url);
+        JSONObject body = getJson(primaryUrl);
+        JSONObject parsed = parseSeasonAverageResponse(body);
+        if (parsed != null) {
+            return parsed;
+        }
+
+        HttpUrl fallbackUrl = HttpUrl.parse("https://api.balldontlie.io/nba/v1/season_averages/general")
+                .newBuilder()
+                .addQueryParameter("season", String.valueOf(season))
+                .addQueryParameter("season_type", "regular")
+                .addQueryParameter("type", "base")
+                .addQueryParameter("player_ids", String.valueOf(playerId))
+                .build();
+        body = getJson(fallbackUrl);
+        return parseSeasonAverageResponse(body);
+    }
+
+    private static JSONObject parseSeasonAverageResponse(JSONObject body) {
         if (body == null) {
             return null;
         }
