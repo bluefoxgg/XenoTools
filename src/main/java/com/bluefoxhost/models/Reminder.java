@@ -3,16 +3,14 @@ package com.bluefoxhost.models;
 public class Reminder {
     private final long id;
     private final String userId;
-    private final String guildId;
     private final String channelId;
     private final String message;
     private final long triggerAt;
     private final String language;
 
-    public Reminder(long id, String userId, String guildId, String channelId, String message, long triggerAt, String language) {
+    public Reminder(long id, String userId, String channelId, String message, long triggerAt, String language) {
         this.id = id;
         this.userId = userId;
-        this.guildId = guildId;
         this.channelId = channelId;
         this.message = message;
         this.triggerAt = triggerAt;
@@ -25,10 +23,6 @@ public class Reminder {
 
     public String getUserId() {
         return userId;
-    }
-
-    public String getGuildId() {
-        return guildId;
     }
 
     public String getChannelId() {

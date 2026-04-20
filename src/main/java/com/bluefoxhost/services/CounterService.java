@@ -2,10 +2,10 @@ package com.bluefoxhost.services;
 
 import com.bluefoxhost.models.Counter;
 import com.bluefoxhost.models.CounterUpdateJob;
-import com.bluefoxhost.services.discord.DiscordClient;
 import com.bluefoxhost.util.I18n;
 import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
+import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
@@ -58,11 +58,10 @@ public class CounterService {
 
     private final String workerId = "counter-worker-" + UUID.randomUUID();
 
-    private DiscordClient discordClient;
+    private JDA jda;
     private double globalTokens;
     private long lastRefillAt = System.currentTimeMillis();
     private volatile double retryPressure = 0.0d;
-    private volatile boolean workerPaused = false;
 
     // metrics
     private volatile long metricScanned = 0L;
@@ -94,8 +93,8 @@ public class CounterService {
         this.globalTokens = Math.max(1, globalBurstCapacity);
     }
 
-    public void initialize(DiscordClient discordClient) {
-        this.discordClient = discordClient;
+    public void initialize(JDA jdaInstance) {
+        this.jda = jdaInstance;
         info("Counter queue started"
                 + " | worker=" + workerId
                 + " | scanMs=" + scanIntervalMs
@@ -151,16 +150,12 @@ public class CounterService {
                 channelCooldownUntil.size(),
                 banCountCache.size(),
                 startedAtMs,
-                Math.max(0L, now - startedAtMs),
-                workerPaused
+                Math.max(0L, now - startedAtMs)
         );
     }
 
     private void scanCounters(boolean spreadAcrossWindow) {
-        if (discordClient == null) {
-            return;
-        }
-        if (workerPaused) {
+        if (jda == null) {
             return;
         }
         try {
@@ -170,13 +165,11 @@ public class CounterService {
             int enqueuedInRun = 0;
             int noopInRun = 0;
             for (Counter counter : counters) {
-                if (!discordClient.ownsGuild(counter.getGuildId())) {
-                    continue;
-                }
                 metricScanned++;
                 scannedInRun++;
-                Guild guild = discordClient.getGuildById(counter.getGuildId());
+                Guild guild = jda.getGuildById(counter.getGuildId());
                 if (guild == null) {
+                    databaseService.removeCounterUpdateJobByChannel(counter.getChannelId());
                     continue;
                 }
                 GuildChannel guildChannel = guild.getGuildChannelById(counter.getChannelId());
@@ -227,10 +220,7 @@ public class CounterService {
     }
 
     private void drainQueue() {
-        if (discordClient == null) {
-            return;
-        }
-        if (workerPaused) {
+        if (jda == null) {
             return;
         }
 
@@ -246,10 +236,6 @@ public class CounterService {
         long lockUntil = now + claimTtlMs;
         List<CounterUpdateJob> jobs = databaseService.claimCounterUpdateJobs(workerId, now, lockUntil, maxToClaim);
         for (CounterUpdateJob job : jobs) {
-            if (!discordClient.ownsGuild(job.getGuildId())) {
-                databaseService.requeueCounterUpdateJob(job.getId(), job.getAttempts(), now + 2000L, "shard_mismatch");
-                continue;
-            }
             if (globalTokens < 1.0d) {
                 databaseService.requeueCounterUpdateJob(job.getId(), job.getAttempts(), now + 1000L, "local_backpressure");
                 continue;
@@ -267,17 +253,10 @@ public class CounterService {
             return;
         }
 
-        final Guild guild = discordClient.getGuildById(job.getGuildId());
+        final Guild guild = jda.getGuildById(job.getGuildId());
         if (guild == null) {
-            int attempts = job.getAttempts() + 1;
-            if (attempts >= maxAttempts) {
-                databaseService.completeCounterUpdateJob(job.getId());
-                metricDropped++;
-            } else {
-                long retryAt = now + Math.min(maxRetryMs, baseRetryMs);
-                databaseService.requeueCounterUpdateJob(job.getId(), attempts, retryAt, "guild_unavailable");
-                metricRetried++;
-            }
+            databaseService.completeCounterUpdateJob(job.getId());
+            metricDropped++;
             return;
         }
 
@@ -676,14 +655,6 @@ public class CounterService {
         }
     }
 
-    public void setWorkerPaused(boolean paused) {
-        this.workerPaused = paused;
-    }
-
-    public boolean isWorkerPaused() {
-        return workerPaused;
-    }
-
     public static final class QueueStatus {
         private final int pending;
         private final int processing;
@@ -700,7 +671,6 @@ public class CounterService {
         private final int banCacheSize;
         private final long startedAtMs;
         private final long uptimeMs;
-        private final boolean workerPaused;
 
         public QueueStatus(
                 int pending,
@@ -717,8 +687,7 @@ public class CounterService {
                 int cooldownCacheSize,
                 int banCacheSize,
                 long startedAtMs,
-                long uptimeMs,
-                boolean workerPaused
+                long uptimeMs
         ) {
             this.pending = pending;
             this.processing = processing;
@@ -735,7 +704,6 @@ public class CounterService {
             this.banCacheSize = banCacheSize;
             this.startedAtMs = startedAtMs;
             this.uptimeMs = uptimeMs;
-            this.workerPaused = workerPaused;
         }
 
         public int getPending() {
@@ -796,10 +764,6 @@ public class CounterService {
 
         public long getUptimeMs() {
             return uptimeMs;
-        }
-
-        public boolean isWorkerPaused() {
-            return workerPaused;
         }
     }
 }

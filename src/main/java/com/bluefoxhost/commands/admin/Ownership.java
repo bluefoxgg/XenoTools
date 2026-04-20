@@ -3,7 +3,6 @@ package com.bluefoxhost.commands.admin;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
-import com.bluefoxhost.services.discord.ShardSnapshot;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
@@ -17,11 +16,9 @@ import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import java.awt.Color;
 import java.text.SimpleDateFormat;
 import java.util.Comparator;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.TimeZone;
 import java.util.stream.Collectors;
 
@@ -48,13 +45,6 @@ public class Ownership extends Command {
                                                 .addChoice("boosts", "boosts")
                                 ),
                         new SubcommandData("counter_queue_status", "Show counter queue worker status"),
-                        new SubcommandData("counter_worker_pause", "Pause the local counter queue worker"),
-                        new SubcommandData("counter_worker_resume", "Resume the local counter queue worker"),
-                        new SubcommandData("shard_status", "Show shard status summary"),
-                        new SubcommandData("shard_status_detail", "Show detailed status for one shard")
-                                .addOptions(new OptionData(OptionType.INTEGER, "shard_id", "Shard ID", true)),
-                        new SubcommandData("shard_reconnect", "Reconnect one shard")
-                                .addOptions(new OptionData(OptionType.INTEGER, "shard_id", "Shard ID", true)),
                         new SubcommandData("ban_guild", "Block a guild from using the bot")
                                 .addOptions(new OptionData(OptionType.STRING, "guild_id", "Guild ID", true)),
                         new SubcommandData("unban_guild", "Remove a guild ban")
@@ -137,127 +127,11 @@ public class Ownership extends Command {
             handleCounterQueueStatus(event);
             return;
         }
-        if ("counter_worker_pause".equals(subcommand)) {
-            counters().setWorkerPaused(true);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.counter_worker_pause_title"))
-                    .setDescription(tr(event, "ownership.counter_worker_pause_desc"));
-            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-            return;
-        }
-        if ("counter_worker_resume".equals(subcommand)) {
-            counters().setWorkerPaused(false);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.counter_worker_resume_title"))
-                    .setDescription(tr(event, "ownership.counter_worker_resume_desc"));
-            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-            return;
-        }
-        if ("shard_status".equals(subcommand)) {
-            handleShardStatus(event);
-            return;
-        }
-        if ("shard_status_detail".equals(subcommand)) {
-            handleShardStatusDetail(event);
-            return;
-        }
-        if ("shard_reconnect".equals(subcommand)) {
-            handleShardReconnect(event);
-            return;
-        }
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "common.error"))
                 .setDescription(tr(event, "ownership.unknown_subcommand"))
                 .setColor(Color.RED);
-        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-    }
-
-    private void handleShardStatus(SlashCommandInteractionEvent event) {
-        Map<Integer, ShardSnapshot> snapshots = discord().shardSnapshots();
-        if (snapshots == null) {
-            snapshots = Collections.emptyMap();
-        }
-        int total = Math.max(1, discord().shardTotal());
-        int local = snapshots.size();
-        int unavailable = Math.max(0, total - local);
-        int ready = 0;
-        int guilds = 0;
-        long pingTotal = 0L;
-        int pingCount = 0;
-        StringBuilder shardList = new StringBuilder();
-        List<Integer> sortedIds = snapshots.keySet().stream().sorted().collect(Collectors.toList());
-        for (int shardId : sortedIds) {
-            ShardSnapshot snapshot = snapshots.get(shardId);
-            if (snapshot == null) {
-                continue;
-            }
-            if ("CONNECTED".equalsIgnoreCase(snapshot.getStatus())) {
-                ready++;
-            }
-            guilds += snapshot.getGuildCount();
-            if (snapshot.getGatewayPing() >= 0) {
-                pingTotal += snapshot.getGatewayPing();
-                pingCount++;
-            }
-            if (shardList.length() > 0) {
-                shardList.append(", ");
-            }
-            shardList.append(shardId).append(":").append(snapshot.getStatus());
-        }
-        long avgPing = pingCount == 0 ? 0L : (pingTotal / pingCount);
-
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(tr(event, "ownership.shard_status_title"))
-                .setDescription(tr(event, "ownership.shard_status_desc"))
-                .setField(tr(event, "ownership.shard_status_total"), String.valueOf(total), true)
-                .setField(tr(event, "ownership.shard_status_local"), String.valueOf(local), true)
-                .setField(tr(event, "ownership.shard_status_unavailable"), String.valueOf(unavailable), true)
-                .setField(tr(event, "ownership.shard_status_ready"), ready + "/" + local, true)
-                .setField(tr(event, "ownership.shard_status_guilds"), String.valueOf(guilds), true)
-                .setField(tr(event, "ownership.shard_status_avg_ping"), avgPing + " ms", true)
-                .setField(tr(event, "ownership.shard_status_local_ids"), discord().localShardIds().toString(), true)
-                .setField(tr(event, "ownership.shard_status_states"), shardList.length() == 0 ? tr(event, "common.none") : shardList.toString(), false);
-        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-    }
-
-    private void handleShardStatusDetail(SlashCommandInteractionEvent event) {
-        int shardId = event.getOption("shard_id") == null ? -1 : (int) event.getOption("shard_id").getAsLong();
-        Map<Integer, ShardSnapshot> snapshots = discord().shardSnapshots();
-        ShardSnapshot snapshot = snapshots == null ? null : snapshots.get(shardId);
-        if (snapshot == null) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "ownership.shard_status_missing", shardId))
-                    .setColor(Color.RED);
-            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-            return;
-        }
-
-        long startedAt = snapshot.getStartedAtMs();
-        long readyAt = snapshot.getLastReadyAtMs();
-        long uptime = Math.max(0L, System.currentTimeMillis() - startedAt);
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(tr(event, "ownership.shard_status_detail_title", shardId))
-                .setField(tr(event, "ownership.shard_status_total"), String.valueOf(snapshot.getShardTotal()), true)
-                .setField(tr(event, "ownership.shard_status_state"), snapshot.getStatus(), true)
-                .setField(tr(event, "ownership.shard_status_guilds"), String.valueOf(snapshot.getGuildCount()), true)
-                .setField(tr(event, "ownership.shard_status_avg_ping"), snapshot.getGatewayPing() + " ms", true)
-                .setField(tr(event, "ownership.counter_queue_started_at"), formatUtc(startedAt), true)
-                .setField(tr(event, "ownership.counter_queue_uptime"), formatDuration(uptime), true)
-                .setField(tr(event, "ownership.shard_status_last_ready"), readyAt <= 0 ? tr(event, "common.none") : formatUtc(readyAt), true);
-        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
-    }
-
-    private void handleShardReconnect(SlashCommandInteractionEvent event) {
-        int shardId = event.getOption("shard_id") == null ? -1 : (int) event.getOption("shard_id").getAsLong();
-        boolean accepted = discord().reconnectShard(shardId);
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(accepted ? tr(event, "ownership.shard_reconnect_title") : tr(event, "common.error"))
-                .setDescription(accepted
-                        ? tr(event, "ownership.shard_reconnect_desc", shardId)
-                        : tr(event, "ownership.shard_reconnect_unsupported"))
-                .setColor(accepted ? Color.GREEN : Color.RED);
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
@@ -285,7 +159,6 @@ public class Ownership extends Command {
                 .setField(tr(event, "ownership.counter_queue_dropped"), String.valueOf(status.getDropped()), true)
                 .setField(tr(event, "ownership.counter_queue_cooldown_cache"), String.valueOf(status.getCooldownCacheSize()), true)
                 .setField(tr(event, "ownership.counter_queue_ban_cache"), String.valueOf(status.getBanCacheSize()), true)
-                .setField(tr(event, "ownership.counter_queue_paused"), String.valueOf(status.isWorkerPaused()), true)
                 .setField(tr(event, "ownership.counter_queue_worker"), status.getWorkerId(), false);
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }

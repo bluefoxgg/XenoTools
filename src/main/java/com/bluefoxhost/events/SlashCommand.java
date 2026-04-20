@@ -50,10 +50,7 @@ public class SlashCommand extends ListenerAdapter {
         String user = event.getUser().getName() + " (" + event.getUser().getId() + ")";
         String command = event.getCommandString();
         String guild = (event.getGuild() != null) ? event.getGuild().getName() + " (" + event.getGuild().getId() + ")" : "Direct Message";
-        String shard = event.getJDA().getShardInfo() == null
-                ? "0/1"
-                : event.getJDA().getShardInfo().getShardId() + "/" + event.getJDA().getShardInfo().getShardTotal();
-        logger.info("Slash command | shard=" + shard + " | guild=" + guild + " | user=" + user + " | command=" + command);
+        logger.info("Slash command | guild=" + guild + " | user=" + user + " | command=" + command);
     }
 
     @Override

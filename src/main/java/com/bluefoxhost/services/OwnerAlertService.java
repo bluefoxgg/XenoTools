@@ -1,9 +1,9 @@
 package com.bluefoxhost.services;
 
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
-import com.bluefoxhost.services.discord.DiscordClient;
 
 import java.awt.Color;
 import java.io.PrintWriter;
@@ -13,7 +13,7 @@ import java.util.Map;
 
 public final class OwnerAlertService {
     private static volatile String ownerUserId;
-    private static volatile DiscordClient discordClient;
+    private static volatile JDA jda;
 
     private OwnerAlertService() {
     }
@@ -22,8 +22,8 @@ public final class OwnerAlertService {
         ownerUserId = ownerId;
     }
 
-    public static void attachDiscordClient(DiscordClient client) {
-        discordClient = client;
+    public static void attachJda(JDA jdaInstance) {
+        jda = jdaInstance;
     }
 
     public static void reportSlashError(SlashCommandInteractionEvent event, Throwable error) {
@@ -32,19 +32,16 @@ public final class OwnerAlertService {
         details.put("guild_id", event.getGuild() == null ? "N/A" : event.getGuild().getId());
         details.put("user_id", event.getUser() == null ? "N/A" : event.getUser().getId());
         details.put("channel_id", event.getChannel() == null ? "N/A" : event.getChannel().getId());
-        details.put("shard", event.getJDA() != null && event.getJDA().getShardInfo() != null
-                ? event.getJDA().getShardInfo().getShardId() + "/" + event.getJDA().getShardInfo().getShardTotal()
-                : "0/1");
         report("slash_command", error, details);
     }
 
     public static void report(String source, Throwable error, Map<String, String> details) {
         try {
-            if (ownerUserId == null || ownerUserId.trim().isEmpty() || discordClient == null) {
+            if (ownerUserId == null || ownerUserId.trim().isEmpty() || jda == null) {
                 return;
             }
 
-            User owner = discordClient.getUserById(ownerUserId);
+            User owner = jda.getUserById(ownerUserId);
             if (owner == null) {
                 return;
             }
