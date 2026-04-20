@@ -34,9 +34,9 @@ public class Currency extends Command {
     public Currency() {
         super(Commands.slash("currency", "Convert currency amounts")
                 .addOptions(
-                        new OptionData(OptionType.NUMBER, "amount", "Amount to convert (default: 1)", false),
                         new OptionData(OptionType.STRING, "from", "Base currency code, e.g. USD", true).setAutoComplete(true),
-                        new OptionData(OptionType.STRING, "to", "Target currency code, e.g. EUR", true).setAutoComplete(true)
+                        new OptionData(OptionType.STRING, "to", "Target currency code, e.g. EUR", true).setAutoComplete(true),
+                        new OptionData(OptionType.NUMBER, "amount", "Amount to convert (default: 1)", false)
                 ));
     }
 
