@@ -11,6 +11,7 @@ import com.bluefoxhost.commands.admin.Reload;
 import com.bluefoxhost.commands.general.About;
 import com.bluefoxhost.commands.general.Ai;
 import com.bluefoxhost.commands.general.Copilot;
+import com.bluefoxhost.commands.general.Currency;
 import com.bluefoxhost.commands.general.Health;
 import com.bluefoxhost.commands.general.Help;
 import com.bluefoxhost.commands.general.IPLookup;
@@ -66,6 +67,7 @@ public class XenoTools {
             new Health(),
             new Ai(),
             new Copilot(),
+            new Currency(),
             new IPLookup(),
             new Language(),
             new Ping(),

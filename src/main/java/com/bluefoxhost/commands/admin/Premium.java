@@ -4,6 +4,7 @@ package com.bluefoxhost.commands.admin;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
@@ -13,9 +14,6 @@ import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
 import java.awt.*;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.TimeZone;
 
 public class Premium extends Command {
     private final Dotenv dotenv = Dotenv.load();
@@ -63,7 +61,7 @@ public class Premium extends Command {
             long expiresAt = instance.startPremiumTrial(guild, DEFAULT_TRIAL_DAYS);
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                     .setTitle(tr(event, "premium.trial_started_title"))
-                    .setDescription(tr(event, "premium.trial_started_desc", DEFAULT_TRIAL_DAYS, formatUtc(expiresAt)));
+                    .setDescription(tr(event, "premium.trial_started_desc", DEFAULT_TRIAL_DAYS, DiscordTimestamps.localAndRelative(expiresAt)));
             event.replyEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -83,7 +81,7 @@ public class Premium extends Command {
         if (!premium) {
             expiresText = tr(event, "premium.expires_not_active");
         } else {
-            expiresText = expiresAt == null ? tr(event, "premium.expires_never") : formatUtc(expiresAt);
+            expiresText = expiresAt == null ? tr(event, "premium.expires_never") : DiscordTimestamps.localAndRelative(expiresAt);
         }
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "premium.title"))
@@ -93,11 +91,5 @@ public class Premium extends Command {
                 .setField(tr(event, "premium.exclusive_counters_title"), tr(event, "premium.exclusive_counters_value"), false);
 
         event.replyEmbeds(embedBuilder.build()).queue();
-    }
-
-    private static String formatUtc(long millis) {
-        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'");
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
-        return format.format(new Date(millis));
     }
 }

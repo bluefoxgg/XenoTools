@@ -2,6 +2,7 @@ package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
@@ -35,7 +36,7 @@ public class UserInfo extends Command {
                         "user_info.desc",
                         user.getId(),
                         user.getAsTag(),
-                        user.getTimeCreated().format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME),
+                        DiscordTimestamps.localAndRelative(user.getTimeCreated().toInstant().toEpochMilli()),
                         user.isBot() ? tr(event, "user_info.yes") : tr(event, "user_info.no")
                 ))
                 .setThumbnail(user.getEffectiveAvatarUrl());

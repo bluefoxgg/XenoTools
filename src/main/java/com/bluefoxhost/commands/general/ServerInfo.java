@@ -2,6 +2,7 @@ package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
@@ -10,8 +11,6 @@ import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 import java.awt.*;
-import java.time.format.DateTimeFormatter;
-
 public class ServerInfo extends Command {
 
     public ServerInfo() {
@@ -49,7 +48,7 @@ public class ServerInfo extends Command {
                         guild.getMemberCount(),
                         guild.getBoostCount(),
                         boostRoleText,
-                        guild.getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME)
+                        DiscordTimestamps.localAndRelative(guild.getTimeCreated().toInstant().toEpochMilli())
                 ))
                 .setThumbnail(guild.getIconUrl());
 

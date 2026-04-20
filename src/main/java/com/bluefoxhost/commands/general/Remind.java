@@ -4,6 +4,7 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.models.Reminder;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
@@ -19,7 +20,6 @@ import java.awt.Color;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -36,8 +36,6 @@ public class Remind extends Command {
     private static final ScheduledExecutorService REMINDER_SCHEDULER = Executors.newSingleThreadScheduledExecutor();
     private static final Map<Long, ScheduledFuture<?>> SCHEDULED_REMINDERS = new ConcurrentHashMap<>();
     private static final DateTimeFormatter INPUT_DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    private static final DateTimeFormatter UTC_DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
-            .withZone(ZoneOffset.UTC);
 
     public Remind() {
         super(Commands.slash("remind", "Set a reminder")
@@ -180,7 +178,7 @@ public class Remind extends Command {
                 event,
                 message,
                 triggerAt,
-                tr(event, "remind.created_desc_absolute", datetime, zoneId.getId())
+                tr(event, "remind.created_desc_absolute", DiscordTimestamps.localAndRelative(triggerAt.toEpochMilli()), zoneId.getId())
         );
     }
 
@@ -208,7 +206,7 @@ public class Remind extends Command {
                 .setDescription(details)
                 .setField(tr(event, "remind.id_field"), String.valueOf(reminderId), true)
                 .setField(tr(event, "remind.message_field"), message, false)
-                .setField(tr(event, "remind.trigger_utc_field"), UTC_DATE_TIME_FORMAT.format(triggerAt), false);
+                .setField(tr(event, "remind.trigger_utc_field"), DiscordTimestamps.localAndRelative(triggerAt.toEpochMilli()), false);
         event.replyEmbeds(createdEmbed.build()).setEphemeral(true).queue();
 
         Reminder reminder = new Reminder(
@@ -237,7 +235,7 @@ public class Remind extends Command {
             body.append("`#")
                     .append(reminder.getId())
                     .append("` | ")
-                    .append(UTC_DATE_TIME_FORMAT.format(Instant.ofEpochMilli(reminder.getTriggerAt())))
+                    .append(DiscordTimestamps.localAndRelative(reminder.getTriggerAt()))
                     .append(" | ")
                     .append(reminder.getMessage())
                     .append("\n");
@@ -306,7 +304,7 @@ public class Remind extends Command {
                     .setTitle(I18n.t(reminder.getLanguage(), "remind.fire_title"))
                     .setDescription(I18n.t(reminder.getLanguage(), "remind.fire_desc", reminder.getMessage()))
                     .setField(I18n.t(reminder.getLanguage(), "remind.id_field"), String.valueOf(reminder.getId()), true)
-                    .setField(I18n.t(reminder.getLanguage(), "remind.trigger_utc_field"), UTC_DATE_TIME_FORMAT.format(Instant.ofEpochMilli(reminder.getTriggerAt())), false);
+                    .setField(I18n.t(reminder.getLanguage(), "remind.trigger_utc_field"), DiscordTimestamps.localAndRelative(reminder.getTriggerAt()), false);
             channel.sendMessage(userMention).setEmbeds(reminderEmbed.build()).queue(
                     success -> {
                         sendReminderDirectMessage(jda, reminder, reminderEmbed);

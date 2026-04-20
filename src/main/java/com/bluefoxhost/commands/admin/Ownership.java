@@ -4,6 +4,7 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
@@ -14,12 +15,9 @@ import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
 import java.awt.Color;
-import java.text.SimpleDateFormat;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.TimeZone;
 import java.util.stream.Collectors;
 
 public class Ownership extends Command {
@@ -147,7 +145,7 @@ public class Ownership extends Command {
                 )
                 .setField(tr(event, "ownership.counter_queue_pending"), String.valueOf(status.getPending()), true)
                 .setField(tr(event, "ownership.counter_queue_processing"), String.valueOf(status.getProcessing()), true)
-                .setField(tr(event, "ownership.counter_queue_started_at"), formatUtc(status.getStartedAtMs()), true)
+                .setField(tr(event, "ownership.counter_queue_started_at"), DiscordTimestamps.localAndRelative(status.getStartedAtMs()), true)
                 .setField(tr(event, "ownership.counter_queue_uptime"), formatDuration(status.getUptimeMs()), true)
                 .setField(tr(event, "ownership.counter_queue_tokens"), String.format("%.2f", status.getTokens()), true)
                 .setField(tr(event, "ownership.counter_queue_retry_pressure"), String.format("%.2f", status.getRetryPressure()), true)
@@ -175,7 +173,7 @@ public class Ownership extends Command {
         Long premiumExpiresAt = db.getPremiumExpiresAt(guildId);
         boolean banned = db.isGuildBanned(guildId);
         String language = db.getGuildLanguage(guildId);
-        String expiresText = premiumExpiresAt == null ? tr(event, "premium.expires_never") : formatUtc(premiumExpiresAt);
+        String expiresText = premiumExpiresAt == null ? tr(event, "premium.expires_never") : DiscordTimestamps.localAndRelative(premiumExpiresAt);
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "ownership.guild_info_title"))
@@ -257,12 +255,6 @@ public class Ownership extends Command {
 
     private static String requiredGuildId(SlashCommandInteractionEvent event) {
         return event.getOption("guild_id").getAsString();
-    }
-
-    private static String formatUtc(long millis) {
-        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'");
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
-        return format.format(new Date(millis));
     }
 
     private static String formatDuration(long millis) {
