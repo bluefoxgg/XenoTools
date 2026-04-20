@@ -10,7 +10,6 @@ import com.bluefoxhost.commands.admin.Purge;
 import com.bluefoxhost.commands.admin.Reload;
 import com.bluefoxhost.commands.general.About;
 import com.bluefoxhost.commands.general.Ai;
-import com.bluefoxhost.commands.general.Copilot;
 import com.bluefoxhost.commands.general.Currency;
 import com.bluefoxhost.commands.general.Health;
 import com.bluefoxhost.commands.general.Help;
@@ -26,7 +25,6 @@ import com.bluefoxhost.events.GuildJoin;
 import com.bluefoxhost.events.GuildLeave;
 import com.bluefoxhost.events.Ready;
 import com.bluefoxhost.events.SlashCommand;
-import com.bluefoxhost.events.CopilotInteraction;
 import com.bluefoxhost.events.VoiceChannelDelete;
 import com.bluefoxhost.services.AiService;
 import com.bluefoxhost.services.CommandRegistry;
@@ -40,13 +38,16 @@ import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.utils.ChunkingFilter;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 import net.dv8tion.jda.api.utils.cache.CacheFlag;
 
 import javax.security.auth.login.LoginException;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 
@@ -66,7 +67,6 @@ public class XenoTools {
             new About(),
             new Health(),
             new Ai(),
-            new Copilot(),
             new Currency(),
             new IPLookup(),
             new Language(),
@@ -196,9 +196,11 @@ public class XenoTools {
     }
 
     private static void upsertCommands(JDA jda, Command[] commands) {
+        List<CommandData> payload = new ArrayList<>();
         for (Command command : commands) {
-            jda.upsertCommand(command.getCommandData()).queue();
+            payload.add(command.getCommandData());
         }
+        jda.updateCommands().addCommands(payload).queue();
     }
 
     private static ListenerAdapter[] createEventListeners(
@@ -209,7 +211,6 @@ public class XenoTools {
         return new ListenerAdapter[]{
                 new Ready(databaseService, presenceService),
                 new SlashCommand(commandRegistry),
-                new CopilotInteraction(),
                 new GuildJoin(databaseService, presenceService),
                 new GuildLeave(presenceService),
                 new VoiceChannelDelete(databaseService)
