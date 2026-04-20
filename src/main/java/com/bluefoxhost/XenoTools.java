@@ -24,6 +24,7 @@ import com.bluefoxhost.commands.general.UserInfo;
 import com.bluefoxhost.events.GuildJoin;
 import com.bluefoxhost.events.GuildLeave;
 import com.bluefoxhost.events.Ready;
+import com.bluefoxhost.events.ReplyContextTracker;
 import com.bluefoxhost.events.SlashCommand;
 import com.bluefoxhost.events.VoiceChannelDelete;
 import com.bluefoxhost.services.AiService;
@@ -209,6 +210,7 @@ public class XenoTools {
             PresenceService presenceService
     ) {
         return new ListenerAdapter[]{
+                new ReplyContextTracker(),
                 new Ready(databaseService, presenceService),
                 new SlashCommand(commandRegistry),
                 new GuildJoin(databaseService, presenceService),
