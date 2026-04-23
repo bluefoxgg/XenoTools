@@ -11,14 +11,12 @@ import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.awt.Color;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -84,29 +82,20 @@ public class Ai extends Command {
         String prompt = event.getOption("prompt").getAsString();
 
         if (prompt == null || prompt.trim().isEmpty() || prompt.length() > MAX_PROMPT_LENGTH) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "ai.invalid_prompt", MAX_PROMPT_LENGTH))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ai.invalid_prompt", MAX_PROMPT_LENGTH));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
 
         if (!ai().isConfigured()) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "ai.not_configured"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ai.not_configured"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
 
         AiService.CooldownResult cooldown = ai().checkCooldown(event.getUser().getId());
         if (!cooldown.isAllowed()) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "ai.cooldown", cooldown.getSecondsRemaining()))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ai.cooldown", cooldown.getSecondsRemaining()));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -137,10 +126,7 @@ public class Ai extends Command {
             details.put("user_id", event.getUser().getId());
             OwnerAlertService.report("ai_command", e, details);
 
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "ai.failed"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ai.failed"));
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         }
     }

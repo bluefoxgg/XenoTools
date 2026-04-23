@@ -14,7 +14,6 @@ import okhttp3.Request;
 import okhttp3.Response;
 import org.json.JSONObject;
 
-import java.awt.Color;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Arrays;
@@ -47,28 +46,22 @@ public class Currency extends Command {
         String to = normalizeCode(event.getOption("to").getAsString());
 
         if (amount <= 0.0d) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "currency.amount_invalid"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "currency.amount_invalid"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
 
         if (!CURRENCY_CODES.contains(from) || !CURRENCY_CODES.contains(to)) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "currency.code_invalid"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "currency.code_invalid"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
 
         if (from.equals(to)) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "currency.title"))
-                    .setDescription(tr(event, "currency.same_currency", formatAmount(amount), from))
-                    .setColor(Color.GREEN);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(
+                    tr(event, "currency.title"),
+                    tr(event, "currency.same_currency", formatAmount(amount), from)
+            );
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -90,10 +83,7 @@ public class Currency extends Command {
                     .setField(tr(event, "currency.updated"), DiscordTimestamps.localAndRelative(conversion.updatedAtMs), true);
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         } catch (Exception e) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "currency.failed"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "currency.failed"));
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         }
     }

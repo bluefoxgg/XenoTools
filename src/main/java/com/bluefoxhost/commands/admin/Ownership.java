@@ -9,12 +9,10 @@ import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
-import java.awt.Color;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -60,10 +58,7 @@ public class Ownership extends Command {
     @Override
     public void execute(SlashCommandInteractionEvent event) {
         if (ownerUserId == null || ownerUserId.trim().isEmpty() || !ownerUserId.equals(event.getUser().getId())) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "ownership.denied"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ownership.denied"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -75,9 +70,10 @@ public class Ownership extends Command {
         if ("grant_premium".equals(subcommand)) {
             String guildId = requiredGuildId(event);
             db.setGuildPremium(guildId, true);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.grant_title"))
-                    .setDescription(tr(event, "ownership.grant_desc", guildId));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(
+                    tr(event, "ownership.grant_title"),
+                    tr(event, "ownership.grant_desc", guildId)
+            );
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -85,9 +81,10 @@ public class Ownership extends Command {
         if ("remove_premium".equals(subcommand)) {
             String guildId = requiredGuildId(event);
             db.setGuildPremium(guildId, false);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.remove_title"))
-                    .setDescription(tr(event, "ownership.remove_desc", guildId));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(
+                    tr(event, "ownership.remove_title"),
+                    tr(event, "ownership.remove_desc", guildId)
+            );
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -95,9 +92,10 @@ public class Ownership extends Command {
         if ("ban_guild".equals(subcommand)) {
             String guildId = requiredGuildId(event);
             db.setGuildBanned(guildId, true);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.ban_title"))
-                    .setDescription(tr(event, "ownership.ban_desc", guildId));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.warning(
+                    tr(event, "ownership.ban_title"),
+                    tr(event, "ownership.ban_desc", guildId)
+            );
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -105,9 +103,10 @@ public class Ownership extends Command {
         if ("unban_guild".equals(subcommand)) {
             String guildId = requiredGuildId(event);
             db.setGuildBanned(guildId, false);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.unban_title"))
-                    .setDescription(tr(event, "ownership.unban_desc", guildId));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(
+                    tr(event, "ownership.unban_title"),
+                    tr(event, "ownership.unban_desc", guildId)
+            );
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -126,10 +125,7 @@ public class Ownership extends Command {
             return;
         }
 
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(tr(event, "common.error"))
-                .setDescription(tr(event, "ownership.unknown_subcommand"))
-                .setColor(Color.RED);
+        CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ownership.unknown_subcommand"));
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 

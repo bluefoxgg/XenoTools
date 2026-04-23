@@ -11,12 +11,10 @@ import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
-import java.awt.Color;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -90,10 +88,7 @@ public class Remind extends Command {
             return;
         }
 
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(tr(event, "common.error"))
-                .setDescription(tr(event, "remind.unknown_subcommand"))
-                .setColor(Color.RED);
+        CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.unknown_subcommand"));
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 
@@ -114,10 +109,7 @@ public class Remind extends Command {
         }
 
         if (value < MIN_VALUE || minutes < MIN_VALUE || minutes > MAX_DELAY_MINUTES) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.invalid_duration", MIN_VALUE, MAX_DELAY_MINUTES))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.invalid_duration", MIN_VALUE, MAX_DELAY_MINUTES));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -135,10 +127,7 @@ public class Remind extends Command {
         try {
             zoneId = ZoneId.of(timezoneValue);
         } catch (Exception e) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.invalid_timezone"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.invalid_timezone"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -147,10 +136,7 @@ public class Remind extends Command {
         try {
             parsedDateTime = LocalDateTime.parse(datetime, INPUT_DATE_TIME_FORMAT);
         } catch (DateTimeParseException e) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.invalid_datetime"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.invalid_datetime"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -158,18 +144,12 @@ public class Remind extends Command {
         Instant triggerAt = parsedDateTime.atZone(zoneId).toInstant();
         long delayMillis = triggerAt.toEpochMilli() - System.currentTimeMillis();
         if (delayMillis <= 0L) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.datetime_past"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.datetime_past"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
         if (TimeUnit.MILLISECONDS.toMinutes(delayMillis) > MAX_DELAY_MINUTES) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.invalid_duration", MIN_VALUE, MAX_DELAY_MINUTES))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.invalid_duration", MIN_VALUE, MAX_DELAY_MINUTES));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -193,10 +173,7 @@ public class Remind extends Command {
                 language
         );
         if (reminderId <= 0L) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.create_failed"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.create_failed"));
             event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
             return;
         }
@@ -250,20 +227,14 @@ public class Remind extends Command {
     private void deleteReminder(SlashCommandInteractionEvent event) {
         long reminderId = event.getOption("id").getAsLong();
         if (reminderId <= 0L) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.delete_not_found"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.delete_not_found"));
             event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
             return;
         }
 
         boolean removed = database().deleteReminderForUser(reminderId, event.getUser().getId());
         if (!removed) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.delete_not_found"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.delete_not_found"));
             event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
             return;
         }
@@ -273,9 +244,7 @@ public class Remind extends Command {
             future.cancel(false);
         }
 
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(tr(event, "common.success"))
-                .setDescription(tr(event, "remind.delete_success", reminderId));
+        CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(tr(event, "common.success"), tr(event, "remind.delete_success", reminderId));
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 

@@ -7,10 +7,8 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
-import java.awt.*;
 public class ServerInfo extends Command {
 
     public ServerInfo() {
@@ -22,10 +20,7 @@ public class ServerInfo extends Command {
         Guild guild = event.getGuild();
 
         if (guild == null) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "error.guild_only"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "error.guild_only"));
             event.replyEmbeds(errorEmbed.build()).queue();
             return;
         }

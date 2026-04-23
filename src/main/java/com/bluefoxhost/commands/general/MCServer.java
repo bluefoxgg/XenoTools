@@ -4,7 +4,6 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import okhttp3.OkHttpClient;
@@ -13,7 +12,6 @@ import okhttp3.Response;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.awt.Color;
 
 public class MCServer extends Command {
 
@@ -60,10 +58,7 @@ public class MCServer extends Command {
                     .setThumbnail("https://api.mcstatus.io/v2/icon/" + host + ":" + port);
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         } else {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "mc.failed", host, port))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "mc.failed", host, port));
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         }
     }

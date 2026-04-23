@@ -27,9 +27,10 @@ public class SlashCommand extends ListenerAdapter {
         } catch (Exception e) {
             OwnerAlertService.reportSlashError(event, e);
             try {
-                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle("Error")
-                        .setDescription("An unexpected error occurred while running this command.");
+                CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(
+                        "Error",
+                        "An unexpected error occurred while running this command."
+                );
                 if (event.isAcknowledged()) {
                     event.getHook().editOriginalEmbeds(embedBuilder.build()).queue(
                             success -> {},

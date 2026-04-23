@@ -9,11 +9,8 @@ import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
-
-import java.awt.*;
 
 public class Premium extends Command {
     private final Dotenv dotenv = Dotenv.load();
@@ -32,10 +29,7 @@ public class Premium extends Command {
         Guild guild = event.getGuild();
 
         if (guild == null) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "error.guild_only"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "error.guild_only"));
             event.replyEmbeds(errorEmbed.build()).queue();
             return;
         }
@@ -50,10 +44,7 @@ public class Premium extends Command {
 
         if ("trial".equals(subcommand)) {
             if (event.getMember() == null || !event.getMember().hasPermission(Permission.ADMINISTRATOR)) {
-                CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                        .setTitle(tr(event, "common.error"))
-                        .setDescription(tr(event, "error.no_permission_admin"))
-                        .setColor(Color.RED);
+                CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "error.no_permission_admin"));
                 event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
                 return;
             }
@@ -67,10 +58,7 @@ public class Premium extends Command {
         }
 
         if (!"status".equals(subcommand)) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "premium.unknown_subcommand"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "premium.unknown_subcommand"));
             event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
             return;
         }

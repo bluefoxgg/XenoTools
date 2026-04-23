@@ -6,7 +6,6 @@ import com.sun.management.OperatingSystemMXBean;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
-import java.awt.Color;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,10 +41,7 @@ public class Stats extends Command {
                 .setField(tr(event, "stats.section_memory"), buildMemorySection(event, osBean, displayedProcessMemory), true)
                 .setField(tr(event, "stats.section_disk"), buildDiskSection(event, diskStats), true)
                 .setField(tr(event, "stats.section_runtime"), buildRuntimeSection(event, runtimeBean, event.getJDA().getGatewayPing()), false)
-                .setField(tr(event, "stats.section_host"), buildHostSection(event, osBean, diskStats.mountPath), false)
-                .setColor(new Color(88, 101, 242));
-        embedBuilder.setFooter(null);
-        embedBuilder.setTimestamp(null);
+                .setField(tr(event, "stats.section_host"), buildHostSection(event, osBean, diskStats.mountPath), false);
 
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
