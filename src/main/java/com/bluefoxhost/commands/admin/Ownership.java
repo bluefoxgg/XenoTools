@@ -26,7 +26,7 @@ public class Ownership extends Command {
     private final String ownerUserId;
 
     public Ownership() {
-        super(Commands.slash("ownership", "Owner-only server management")
+        super(Commands.slash("owner", "Owner-only server management")
                 .addSubcommands(
                         new SubcommandData("grant_premium", "Grant premium to a guild")
                                 .addOptions(new OptionData(OptionType.STRING, "guild_id", "Guild ID", true)),
