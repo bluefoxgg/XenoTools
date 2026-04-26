@@ -3,6 +3,7 @@ package com.bluefoxhost;
 import com.bluefoxhost.core.AppContext;
 import com.bluefoxhost.core.AppContextHolder;
 import com.bluefoxhost.commands.Command;
+import com.bluefoxhost.commands.admin.Config;
 import com.bluefoxhost.commands.admin.Counter;
 import com.bluefoxhost.commands.admin.Embed;
 import com.bluefoxhost.commands.admin.Ownership;
@@ -22,8 +23,10 @@ import com.bluefoxhost.commands.general.Remind;
 import com.bluefoxhost.commands.general.ServerInfo;
 import com.bluefoxhost.commands.general.Stats;
 import com.bluefoxhost.commands.general.UserInfo;
+import com.bluefoxhost.events.ConfigInteractions;
 import com.bluefoxhost.events.GuildJoin;
 import com.bluefoxhost.events.GuildLeave;
+import com.bluefoxhost.events.GuildMemberMessages;
 import com.bluefoxhost.events.Ready;
 import com.bluefoxhost.events.ReplyContextTracker;
 import com.bluefoxhost.events.SlashCommand;
@@ -39,6 +42,7 @@ import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.utils.ChunkingFilter;
@@ -74,6 +78,7 @@ public class XenoTools {
             new Language(),
             new Ping(),
             new ServerInfo(),
+            new Config(),
             new Embed(),
             new Purge(),
             new Reload(),
@@ -144,6 +149,7 @@ public class XenoTools {
                 dotenv.get(MYSQL_PASSWORD_ENV)
         );
         databaseService.createGuildsTable();
+        databaseService.createGuildMessageConfigsTable();
         databaseService.createCountersTable();
         databaseService.createCounterUpdateQueueTable();
         databaseService.createRemindersTable();
@@ -182,6 +188,7 @@ public class XenoTools {
 
     private static JDABuilder createBuilder(String token) {
         JDABuilder builder = JDABuilder.createDefault(token);
+        builder.enableIntents(GatewayIntent.GUILD_MEMBERS);
         builder.setMemberCachePolicy(MemberCachePolicy.NONE);
         builder.setChunkingFilter(ChunkingFilter.NONE);
         builder.disableCache(
@@ -215,8 +222,10 @@ public class XenoTools {
                 new ReplyContextTracker(),
                 new Ready(databaseService, presenceService),
                 new SlashCommand(commandRegistry),
+                new ConfigInteractions(databaseService),
                 new GuildJoin(databaseService, presenceService),
                 new GuildLeave(presenceService),
+                new GuildMemberMessages(databaseService),
                 new VoiceChannelDelete(databaseService)
         };
     }
