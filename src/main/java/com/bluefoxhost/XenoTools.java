@@ -39,6 +39,7 @@ import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.PremiumService;
 import com.bluefoxhost.util.LogHelper;
+import com.bluefoxhost.util.DatabaseLogHandler;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -68,6 +69,7 @@ public class XenoTools {
     private static final String LOG_LEVEL_ENV = "LOG_LEVEL";
     private static final String LOG_APP_FILE_ENV = "LOG_APP_FILE";
     private static final String LOG_COMMAND_FILE_ENV = "LOG_COMMAND_FILE";
+    private static final String ERROR_WEBHOOK_URL_ENV = "ERROR_WEBHOOK_URL";
     private static final Command[] COMMANDS = {
             new Stats(),
             new About(),
@@ -105,9 +107,10 @@ public class XenoTools {
         logger.info("Booting XenoTools...");
         logHeapConfig(logger);
         String token = requireEnv(dotenv, DISCORD_TOKEN_ENV);
-        OwnerAlertService.initialize(resolveOwnerUserId(dotenv));
+        OwnerAlertService.initialize(resolveOwnerUserId(dotenv), dotenv.get(ERROR_WEBHOOK_URL_ENV, ""));
         installGlobalExceptionHandler();
         DatabaseService databaseService = initializeDatabase(dotenv);
+        LogHelper.attachDatabase(new DatabaseLogHandler(databaseService));
         CommandRegistry commandRegistry = new CommandRegistry();
         PresenceService presenceService = new PresenceService(databaseService);
         CounterService counterService = new CounterService(databaseService);
@@ -153,6 +156,7 @@ public class XenoTools {
         databaseService.createCountersTable();
         databaseService.createCounterUpdateQueueTable();
         databaseService.createRemindersTable();
+        databaseService.createBotLogsTable();
         databaseService.cacheBannedGuilds();
         logger.info("Database tables ensured and caches loaded");
         return databaseService;

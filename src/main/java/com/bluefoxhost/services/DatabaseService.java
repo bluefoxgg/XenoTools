@@ -3,7 +3,9 @@ package com.bluefoxhost.services;
 import com.bluefoxhost.models.Counter;
 import com.bluefoxhost.models.CounterUpdateJob;
 import com.bluefoxhost.models.GuildMessageConfig;
+import com.bluefoxhost.models.BotLog;
 import com.bluefoxhost.models.Reminder;
+import com.bluefoxhost.services.db.BotLogRepository;
 import com.bluefoxhost.services.db.CounterRepository;
 import com.bluefoxhost.services.db.CounterUpdateQueueRepository;
 import com.bluefoxhost.services.db.GuildMessageConfigRepository;
@@ -28,6 +30,7 @@ public class DatabaseService {
     private final Connection connection;
     private final GuildRepository guildRepository;
     private final GuildMessageConfigRepository guildMessageConfigRepository;
+    private final BotLogRepository botLogRepository;
     private final CounterRepository counterRepository;
     private final CounterUpdateQueueRepository counterUpdateQueueRepository;
     private final ReminderRepository reminderRepository;
@@ -38,6 +41,7 @@ public class DatabaseService {
         this.connection = DriverManager.getConnection(url, username, password);
         this.guildRepository = new GuildRepository(connection);
         this.guildMessageConfigRepository = new GuildMessageConfigRepository(connection);
+        this.botLogRepository = new BotLogRepository(connection);
         this.counterRepository = new CounterRepository(connection);
         this.counterUpdateQueueRepository = new CounterUpdateQueueRepository(connection);
         this.reminderRepository = new ReminderRepository(connection);
@@ -62,6 +66,19 @@ public class DatabaseService {
 
     public void createRemindersTable() {
         reminderRepository.createTable();
+    }
+
+    public void createBotLogsTable() {
+        botLogRepository.createTable();
+    }
+
+    public long createBotLog(long createdAt, String level, String logger, String message, String thrown, String context) {
+        return botLogRepository.insert(createdAt, level, logger, message, thrown, context);
+    }
+
+    public List<BotLog> getRecentBotLogs(List<String> levels, int limit) {
+        int normalizedLimit = Math.max(1, Math.min(25, limit));
+        return botLogRepository.findRecent(levels, normalizedLimit);
     }
 
     public void createCounter(Guild guild, String type, GuildChannel channel, String channelKind) {

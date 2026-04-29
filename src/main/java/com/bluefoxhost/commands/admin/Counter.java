@@ -3,6 +3,7 @@ package com.bluefoxhost.commands.admin;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
@@ -23,9 +24,12 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class Counter extends Command {
 
+    private static final Logger LOGGER = LogHelper.getLogger(Counter.class);
     private final Dotenv dotenv = Dotenv.load();
     private static final List<String> VALID_COUNTER_TYPES = Arrays.asList(
             "members", "roles", "channels", "text_channels", "voice_channels", "boosts", "uptime", "bans", "server_age"
@@ -382,7 +386,7 @@ public class Counter extends Command {
             try {
                 instance.createCounter(guild, type, newChannel, channelKind);
             } catch (Exception e) {
-                e.printStackTrace();
+                LOGGER.log(Level.SEVERE, "Failed to persist created counter channel: " + newChannel.getId(), e);
             }
         });
     }

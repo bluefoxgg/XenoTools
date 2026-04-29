@@ -9,6 +9,7 @@ import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEve
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
 import java.util.Collections;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class SlashCommand extends ListenerAdapter {
@@ -25,11 +26,14 @@ public class SlashCommand extends ListenerAdapter {
         try {
             commandRegistry.handle(event);
         } catch (Exception e) {
-            OwnerAlertService.reportSlashError(event, e);
+            logger.log(Level.SEVERE, "Unhandled slash command error: " + event.getCommandString(), e);
+            long incidentId = OwnerAlertService.reportSlashError(event, e);
             try {
                 CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(
                         "Error",
-                        "An unexpected error occurred while running this command."
+                        incidentId > 0L
+                                ? "An unexpected error occurred while running this command. Incident #" + incidentId + "."
+                                : "An unexpected error occurred while running this command."
                 );
                 if (event.isAcknowledged()) {
                     event.getHook().editOriginalEmbeds(embedBuilder.build()).queue(

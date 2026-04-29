@@ -2,6 +2,7 @@ package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
@@ -12,8 +13,11 @@ import okhttp3.Response;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class IPLookup extends Command {
+    private static final Logger LOGGER = LogHelper.getLogger(IPLookup.class);
     private static final OkHttpClient HTTP_CLIENT = new OkHttpClient();
     private final String ipInfoToken;
 
@@ -77,7 +81,7 @@ public class IPLookup extends Command {
 
             return response.body().string();
         } catch (Exception e) {
-            e.printStackTrace();
+            LOGGER.log(Level.WARNING, "Failed to fetch IP information for " + ip, e);
             return null;
         }
     }
