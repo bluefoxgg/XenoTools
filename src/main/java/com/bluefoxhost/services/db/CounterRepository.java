@@ -23,8 +23,13 @@ public class CounterRepository {
                     "guild_id VARCHAR(255) NOT NULL," +
                     "type VARCHAR(255) NOT NULL," +
                     "channel_id VARCHAR(255) NOT NULL," +
+                    "channel_kind VARCHAR(32) NOT NULL DEFAULT 'voice'," +
                     "FOREIGN KEY (guild_id) REFERENCES guilds(guild_id)" +
                     ")";
+    private static final String ALTER_ADD_CHANNEL_KIND_SQL =
+            "ALTER TABLE counters ADD COLUMN channel_kind VARCHAR(32) NOT NULL DEFAULT 'voice'";
+    private static final String NORMALIZE_CHANNEL_KIND_SQL =
+            "UPDATE counters SET channel_kind = 'voice' WHERE channel_kind IS NULL OR channel_kind = ''";
     private static final String CREATE_GOALS_TABLE_SQL =
             "CREATE TABLE IF NOT EXISTS counter_goals (" +
                     "guild_id VARCHAR(255) NOT NULL," +
@@ -35,15 +40,15 @@ public class CounterRepository {
                     ")";
 
     private static final String INSERT_SQL =
-            "INSERT INTO counters (guild_id, type, channel_id) VALUES (?, ?, ?)";
+            "INSERT INTO counters (guild_id, type, channel_id, channel_kind) VALUES (?, ?, ?, ?)";
     private static final String DELETE_SQL =
             "DELETE FROM counters WHERE guild_id = ? AND channel_id = ?";
     private static final String SELECT_BY_CHANNEL_SQL =
-            "SELECT type, channel_id, guild_id FROM counters WHERE channel_id = ?";
+            "SELECT type, channel_id, guild_id, channel_kind FROM counters WHERE channel_id = ?";
     private static final String SELECT_BY_GUILD_SQL =
-            "SELECT type, channel_id, guild_id FROM counters WHERE guild_id = ?";
+            "SELECT type, channel_id, guild_id, channel_kind FROM counters WHERE guild_id = ?";
     private static final String SELECT_ALL_SQL =
-            "SELECT type, channel_id, guild_id FROM counters";
+            "SELECT type, channel_id, guild_id, channel_kind FROM counters";
     private static final String UPSERT_GOAL_SQL =
             "INSERT INTO counter_goals (guild_id, type, target) VALUES (?, ?, ?) " +
                     "ON DUPLICATE KEY UPDATE target = VALUES(target)";
@@ -63,17 +68,24 @@ public class CounterRepository {
     public void createTable() {
         try (Statement stmt = connection.createStatement()) {
             stmt.execute(CREATE_TABLE_SQL);
+            try {
+                stmt.execute(ALTER_ADD_CHANNEL_KIND_SQL);
+            } catch (SQLException ignored) {
+                // Column already exists on upgraded databases
+            }
+            stmt.execute(NORMALIZE_CHANNEL_KIND_SQL);
             stmt.execute(CREATE_GOALS_TABLE_SQL);
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "Error creating counters table", e);
         }
     }
 
-    public void insert(String guildId, String type, String channelId) {
+    public void insert(String guildId, String type, String channelId, String channelKind) {
         try (PreparedStatement stmt = connection.prepareStatement(INSERT_SQL)) {
             stmt.setString(1, guildId);
             stmt.setString(2, type);
             stmt.setString(3, channelId);
+            stmt.setString(4, channelKind == null || channelKind.trim().isEmpty() ? "voice" : channelKind);
             stmt.executeUpdate();
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "Error creating counter", e);
@@ -187,7 +199,8 @@ public class CounterRepository {
         return new Counter(
                 rs.getString("type"),
                 rs.getString("channel_id"),
-                rs.getString("guild_id")
+                rs.getString("guild_id"),
+                rs.getString("channel_kind")
         );
     }
 }

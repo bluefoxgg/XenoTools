@@ -4,21 +4,18 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
-import java.awt.Color;
-import java.text.SimpleDateFormat;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.TimeZone;
 import java.util.stream.Collectors;
 
 public class Ownership extends Command {
@@ -27,7 +24,7 @@ public class Ownership extends Command {
     private final String ownerUserId;
 
     public Ownership() {
-        super(new CommandData("ownership", "Owner-only server management")
+        super(Commands.slash("owner", "Owner-only server management")
                 .addSubcommands(
                         new SubcommandData("grant_premium", "Grant premium to a guild")
                                 .addOptions(new OptionData(OptionType.STRING, "guild_id", "Guild ID", true)),
@@ -59,12 +56,9 @@ public class Ownership extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         if (ownerUserId == null || ownerUserId.trim().isEmpty() || !ownerUserId.equals(event.getUser().getId())) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "ownership.denied"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ownership.denied"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -76,9 +70,10 @@ public class Ownership extends Command {
         if ("grant_premium".equals(subcommand)) {
             String guildId = requiredGuildId(event);
             db.setGuildPremium(guildId, true);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.grant_title"))
-                    .setDescription(tr(event, "ownership.grant_desc", guildId));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(
+                    tr(event, "ownership.grant_title"),
+                    tr(event, "ownership.grant_desc", guildId)
+            );
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -86,9 +81,10 @@ public class Ownership extends Command {
         if ("remove_premium".equals(subcommand)) {
             String guildId = requiredGuildId(event);
             db.setGuildPremium(guildId, false);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.remove_title"))
-                    .setDescription(tr(event, "ownership.remove_desc", guildId));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(
+                    tr(event, "ownership.remove_title"),
+                    tr(event, "ownership.remove_desc", guildId)
+            );
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -96,9 +92,10 @@ public class Ownership extends Command {
         if ("ban_guild".equals(subcommand)) {
             String guildId = requiredGuildId(event);
             db.setGuildBanned(guildId, true);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.ban_title"))
-                    .setDescription(tr(event, "ownership.ban_desc", guildId));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.warning(
+                    tr(event, "ownership.ban_title"),
+                    tr(event, "ownership.ban_desc", guildId)
+            );
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -106,9 +103,10 @@ public class Ownership extends Command {
         if ("unban_guild".equals(subcommand)) {
             String guildId = requiredGuildId(event);
             db.setGuildBanned(guildId, false);
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "ownership.unban_title"))
-                    .setDescription(tr(event, "ownership.unban_desc", guildId));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(
+                    tr(event, "ownership.unban_title"),
+                    tr(event, "ownership.unban_desc", guildId)
+            );
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
         }
@@ -127,20 +125,24 @@ public class Ownership extends Command {
             return;
         }
 
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(tr(event, "common.error"))
-                .setDescription(tr(event, "ownership.unknown_subcommand"))
-                .setColor(Color.RED);
+        CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ownership.unknown_subcommand"));
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleCounterQueueStatus(SlashCommandEvent event) {
+    private void handleCounterQueueStatus(SlashCommandInteractionEvent event) {
         CounterService.QueueStatus status = counters().queueStatus();
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "ownership.counter_queue_title"))
+                .setDescription(
+                        tr(event, "ownership.counter_queue_runtime_note")
+                                + "\n\n"
+                                + tr(event, "ownership.counter_queue_field_guide")
+                )
                 .setField(tr(event, "ownership.counter_queue_pending"), String.valueOf(status.getPending()), true)
                 .setField(tr(event, "ownership.counter_queue_processing"), String.valueOf(status.getProcessing()), true)
+                .setField(tr(event, "ownership.counter_queue_started_at"), DiscordTimestamps.localAndRelative(status.getStartedAtMs()), true)
+                .setField(tr(event, "ownership.counter_queue_uptime"), formatDuration(status.getUptimeMs()), true)
                 .setField(tr(event, "ownership.counter_queue_tokens"), String.format("%.2f", status.getTokens()), true)
                 .setField(tr(event, "ownership.counter_queue_retry_pressure"), String.format("%.2f", status.getRetryPressure()), true)
                 .setField(tr(event, "ownership.counter_queue_scanned"), String.valueOf(status.getScanned()), true)
@@ -150,11 +152,12 @@ public class Ownership extends Command {
                 .setField(tr(event, "ownership.counter_queue_retried"), String.valueOf(status.getRetried()), true)
                 .setField(tr(event, "ownership.counter_queue_dropped"), String.valueOf(status.getDropped()), true)
                 .setField(tr(event, "ownership.counter_queue_cooldown_cache"), String.valueOf(status.getCooldownCacheSize()), true)
+                .setField(tr(event, "ownership.counter_queue_ban_cache"), String.valueOf(status.getBanCacheSize()), true)
                 .setField(tr(event, "ownership.counter_queue_worker"), status.getWorkerId(), false);
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleGuildInfo(SlashCommandEvent event, DatabaseService db) {
+    private void handleGuildInfo(SlashCommandInteractionEvent event, DatabaseService db) {
         String guildId = requiredGuildId(event);
         Guild guild = event.getJDA().getGuildById(guildId);
 
@@ -166,7 +169,7 @@ public class Ownership extends Command {
         Long premiumExpiresAt = db.getPremiumExpiresAt(guildId);
         boolean banned = db.isGuildBanned(guildId);
         String language = db.getGuildLanguage(guildId);
-        String expiresText = premiumExpiresAt == null ? tr(event, "premium.expires_never") : formatUtc(premiumExpiresAt);
+        String expiresText = premiumExpiresAt == null ? tr(event, "premium.expires_never") : DiscordTimestamps.localAndRelative(premiumExpiresAt);
 
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "ownership.guild_info_title"))
@@ -182,7 +185,7 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private void handleGuildList(SlashCommandEvent event, DatabaseService db) {
+    private void handleGuildList(SlashCommandInteractionEvent event, DatabaseService db) {
         int requested = event.getOption("limit") == null ? DEFAULT_GUILD_LIST_LIMIT : (int) event.getOption("limit").getAsLong();
         int limit = Math.max(1, Math.min(MAX_GUILD_LIST_LIMIT, requested));
         String sort = event.getOption("sort") == null ? "members" : event.getOption("sort").getAsString().toLowerCase(Locale.ROOT);
@@ -246,13 +249,16 @@ public class Ownership extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private static String requiredGuildId(SlashCommandEvent event) {
+    private static String requiredGuildId(SlashCommandInteractionEvent event) {
         return event.getOption("guild_id").getAsString();
     }
 
-    private static String formatUtc(long millis) {
-        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'");
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
-        return format.format(new Date(millis));
+    private static String formatDuration(long millis) {
+        long totalSeconds = Math.max(0L, millis / 1000L);
+        long days = totalSeconds / 86400L;
+        long hours = (totalSeconds % 86400L) / 3600L;
+        long minutes = (totalSeconds % 3600L) / 60L;
+        long seconds = totalSeconds % 60L;
+        return days + "d " + hours + "h " + minutes + "m " + seconds + "s";
     }
 }

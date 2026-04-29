@@ -2,30 +2,25 @@ package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
-
-import java.awt.*;
-import java.time.format.DateTimeFormatter;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 public class ServerInfo extends Command {
 
     public ServerInfo() {
-        super(new CommandData("serverinfo", "Get the server's information"));
+        super(Commands.slash("serverinfo", "Get the server's information"));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         Guild guild = event.getGuild();
 
         if (guild == null) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "error.guild_only"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "error.guild_only"));
             event.replyEmbeds(errorEmbed.build()).queue();
             return;
         }
@@ -48,7 +43,7 @@ public class ServerInfo extends Command {
                         guild.getMemberCount(),
                         guild.getBoostCount(),
                         boostRoleText,
-                        guild.getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME)
+                        DiscordTimestamps.localAndRelative(guild.getTimeCreated().toInstant().toEpochMilli())
                 ))
                 .setThumbnail(guild.getIconUrl());
 

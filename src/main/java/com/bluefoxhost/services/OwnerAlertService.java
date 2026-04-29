@@ -3,9 +3,8 @@ package com.bluefoxhost.services;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 
-import java.awt.Color;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.LinkedHashMap;
@@ -26,7 +25,7 @@ public final class OwnerAlertService {
         jda = jdaInstance;
     }
 
-    public static void reportSlashError(SlashCommandEvent event, Throwable error) {
+    public static void reportSlashError(SlashCommandInteractionEvent event, Throwable error) {
         Map<String, String> details = new LinkedHashMap<>();
         details.put("command", safe(event.getCommandString()));
         details.put("guild_id", event.getGuild() == null ? "N/A" : event.getGuild().getId());
@@ -46,9 +45,7 @@ public final class OwnerAlertService {
                 return;
             }
 
-            CustomEmbedBuilder embed = new CustomEmbedBuilder()
-                    .setTitle("Bot Error")
-                    .setColor(Color.RED)
+            CustomEmbedBuilder embed = CustomEmbedBuilder.error("Bot Error", null)
                     .setField("Source", safe(source), false)
                     .setField("Error", trim(safe(error == null ? "Unknown error" : error.toString()), 1024), false)
                     .setField("Stack", "```" + trim(stackSnippet(error), 900) + "```", false);

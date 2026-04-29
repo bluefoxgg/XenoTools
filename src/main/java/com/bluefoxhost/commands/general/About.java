@@ -3,8 +3,9 @@ package com.bluefoxhost.commands.general;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.AppInfo;
 import com.bluefoxhost.util.CustomEmbedBuilder;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 import java.lang.management.ManagementFactory;
 import java.util.concurrent.TimeUnit;
@@ -12,11 +13,11 @@ import java.util.concurrent.TimeUnit;
 public class About extends Command {
 
     public About() {
-        super(new CommandData("about", "Information about this bot"));
+        super(Commands.slash("about", "Information about this bot"));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         long uptime = ManagementFactory.getRuntimeMXBean().getUptime();
         long days = TimeUnit.MILLISECONDS.toDays(uptime);
         long hours = TimeUnit.MILLISECONDS.toHours(uptime) % 24;

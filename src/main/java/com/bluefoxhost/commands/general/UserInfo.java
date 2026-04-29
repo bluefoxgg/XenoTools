@@ -2,22 +2,24 @@ package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 public class UserInfo extends Command {
 
     public UserInfo() {
-        super(new CommandData("userinfo", "Get the user's information")
+        super(Commands.slash("userinfo", "Get the user's information")
                 .addOption(OptionType.USER, "user", "The user to get the information of", false)
         );
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         User user;
         OptionMapping userOption = event.getOption("user");
 
@@ -34,7 +36,7 @@ public class UserInfo extends Command {
                         "user_info.desc",
                         user.getId(),
                         user.getAsTag(),
-                        user.getTimeCreated().format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME),
+                        DiscordTimestamps.localAndRelative(user.getTimeCreated().toInstant().toEpochMilli()),
                         user.isBot() ? tr(event, "user_info.yes") : tr(event, "user_info.no")
                 ))
                 .setThumbnail(user.getEffectiveAvatarUrl());

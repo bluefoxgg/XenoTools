@@ -4,21 +4,20 @@ import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.models.Reminder;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.DiscordTimestamps;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.JDA;
-import net.dv8tion.jda.api.entities.GuildChannel;
-import net.dv8tion.jda.api.entities.MessageChannel;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
-import java.awt.Color;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -35,11 +34,9 @@ public class Remind extends Command {
     private static final ScheduledExecutorService REMINDER_SCHEDULER = Executors.newSingleThreadScheduledExecutor();
     private static final Map<Long, ScheduledFuture<?>> SCHEDULED_REMINDERS = new ConcurrentHashMap<>();
     private static final DateTimeFormatter INPUT_DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    private static final DateTimeFormatter UTC_DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
-            .withZone(ZoneOffset.UTC);
 
     public Remind() {
-        super(new CommandData("remind", "Set a reminder")
+        super(Commands.slash("remind", "Set a reminder")
                 .addSubcommands(
                         new SubcommandData("in", "Set a reminder after a duration")
                                 .addOptions(
@@ -72,7 +69,7 @@ public class Remind extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         String subcommand = event.getSubcommandName();
         if ("in".equals(subcommand)) {
             scheduleRelativeReminder(event);
@@ -91,14 +88,11 @@ public class Remind extends Command {
             return;
         }
 
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(tr(event, "common.error"))
-                .setDescription(tr(event, "remind.unknown_subcommand"))
-                .setColor(Color.RED);
+        CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.unknown_subcommand"));
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 
-    private void scheduleRelativeReminder(SlashCommandEvent event) {
+    private void scheduleRelativeReminder(SlashCommandInteractionEvent event) {
         int value = (int) event.getOption("value").getAsLong();
         String unit = event.getOption("unit").getAsString();
         String message = event.getOption("message").getAsString();
@@ -115,10 +109,7 @@ public class Remind extends Command {
         }
 
         if (value < MIN_VALUE || minutes < MIN_VALUE || minutes > MAX_DELAY_MINUTES) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.invalid_duration", MIN_VALUE, MAX_DELAY_MINUTES))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.invalid_duration", MIN_VALUE, MAX_DELAY_MINUTES));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -127,7 +118,7 @@ public class Remind extends Command {
         createScheduleAndConfirm(event, message, triggerAt, tr(event, "remind.created_desc_relative", value, unit));
     }
 
-    private void scheduleAbsoluteReminder(SlashCommandEvent event) {
+    private void scheduleAbsoluteReminder(SlashCommandInteractionEvent event) {
         String datetime = event.getOption("datetime").getAsString();
         String message = event.getOption("message").getAsString();
         String timezoneValue = event.getOption("timezone") == null ? "UTC" : event.getOption("timezone").getAsString();
@@ -136,10 +127,7 @@ public class Remind extends Command {
         try {
             zoneId = ZoneId.of(timezoneValue);
         } catch (Exception e) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.invalid_timezone"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.invalid_timezone"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -148,10 +136,7 @@ public class Remind extends Command {
         try {
             parsedDateTime = LocalDateTime.parse(datetime, INPUT_DATE_TIME_FORMAT);
         } catch (DateTimeParseException e) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.invalid_datetime"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.invalid_datetime"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -159,18 +144,12 @@ public class Remind extends Command {
         Instant triggerAt = parsedDateTime.atZone(zoneId).toInstant();
         long delayMillis = triggerAt.toEpochMilli() - System.currentTimeMillis();
         if (delayMillis <= 0L) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.datetime_past"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.datetime_past"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
         if (TimeUnit.MILLISECONDS.toMinutes(delayMillis) > MAX_DELAY_MINUTES) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.invalid_duration", MIN_VALUE, MAX_DELAY_MINUTES))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.invalid_duration", MIN_VALUE, MAX_DELAY_MINUTES));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -179,11 +158,11 @@ public class Remind extends Command {
                 event,
                 message,
                 triggerAt,
-                tr(event, "remind.created_desc_absolute", datetime, zoneId.getId())
+                tr(event, "remind.created_desc_absolute", DiscordTimestamps.localAndRelative(triggerAt.toEpochMilli()), zoneId.getId())
         );
     }
 
-    private void createScheduleAndConfirm(SlashCommandEvent event, String message, Instant triggerAt, String details) {
+    private void createScheduleAndConfirm(SlashCommandInteractionEvent event, String message, Instant triggerAt, String details) {
         MessageChannel channel = event.getChannel();
         String language = language(event);
         long reminderId = database().createReminder(
@@ -194,10 +173,7 @@ public class Remind extends Command {
                 language
         );
         if (reminderId <= 0L) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.create_failed"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.create_failed"));
             event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
             return;
         }
@@ -207,7 +183,7 @@ public class Remind extends Command {
                 .setDescription(details)
                 .setField(tr(event, "remind.id_field"), String.valueOf(reminderId), true)
                 .setField(tr(event, "remind.message_field"), message, false)
-                .setField(tr(event, "remind.trigger_utc_field"), UTC_DATE_TIME_FORMAT.format(triggerAt), false);
+                .setField(tr(event, "remind.trigger_utc_field"), DiscordTimestamps.localAndRelative(triggerAt.toEpochMilli()), false);
         event.replyEmbeds(createdEmbed.build()).setEphemeral(true).queue();
 
         Reminder reminder = new Reminder(
@@ -221,7 +197,7 @@ public class Remind extends Command {
         scheduleReminder(event.getJDA(), database(), reminder);
     }
 
-    private void listReminders(SlashCommandEvent event) {
+    private void listReminders(SlashCommandInteractionEvent event) {
         List<Reminder> reminders = database().getUserReminders(event.getUser().getId());
         if (reminders.isEmpty()) {
             CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
@@ -236,7 +212,7 @@ public class Remind extends Command {
             body.append("`#")
                     .append(reminder.getId())
                     .append("` | ")
-                    .append(UTC_DATE_TIME_FORMAT.format(Instant.ofEpochMilli(reminder.getTriggerAt())))
+                    .append(DiscordTimestamps.localAndRelative(reminder.getTriggerAt()))
                     .append(" | ")
                     .append(reminder.getMessage())
                     .append("\n");
@@ -248,23 +224,17 @@ public class Remind extends Command {
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 
-    private void deleteReminder(SlashCommandEvent event) {
+    private void deleteReminder(SlashCommandInteractionEvent event) {
         long reminderId = event.getOption("id").getAsLong();
         if (reminderId <= 0L) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.delete_not_found"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.delete_not_found"));
             event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
             return;
         }
 
         boolean removed = database().deleteReminderForUser(reminderId, event.getUser().getId());
         if (!removed) {
-            CustomEmbedBuilder errorEmbed = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "remind.delete_not_found"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "remind.delete_not_found"));
             event.replyEmbeds(errorEmbed.build()).setEphemeral(true).queue();
             return;
         }
@@ -274,9 +244,7 @@ public class Remind extends Command {
             future.cancel(false);
         }
 
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(tr(event, "common.success"))
-                .setDescription(tr(event, "remind.delete_success", reminderId));
+        CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(tr(event, "common.success"), tr(event, "remind.delete_success", reminderId));
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 
@@ -305,7 +273,7 @@ public class Remind extends Command {
                     .setTitle(I18n.t(reminder.getLanguage(), "remind.fire_title"))
                     .setDescription(I18n.t(reminder.getLanguage(), "remind.fire_desc", reminder.getMessage()))
                     .setField(I18n.t(reminder.getLanguage(), "remind.id_field"), String.valueOf(reminder.getId()), true)
-                    .setField(I18n.t(reminder.getLanguage(), "remind.trigger_utc_field"), UTC_DATE_TIME_FORMAT.format(Instant.ofEpochMilli(reminder.getTriggerAt())), false);
+                    .setField(I18n.t(reminder.getLanguage(), "remind.trigger_utc_field"), DiscordTimestamps.localAndRelative(reminder.getTriggerAt()), false);
             channel.sendMessage(userMention).setEmbeds(reminderEmbed.build()).queue(
                     success -> {
                         sendReminderDirectMessage(jda, reminder, reminderEmbed);

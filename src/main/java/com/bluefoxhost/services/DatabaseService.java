@@ -2,14 +2,16 @@ package com.bluefoxhost.services;
 
 import com.bluefoxhost.models.Counter;
 import com.bluefoxhost.models.CounterUpdateJob;
+import com.bluefoxhost.models.GuildMessageConfig;
 import com.bluefoxhost.models.Reminder;
 import com.bluefoxhost.services.db.CounterRepository;
 import com.bluefoxhost.services.db.CounterUpdateQueueRepository;
+import com.bluefoxhost.services.db.GuildMessageConfigRepository;
 import com.bluefoxhost.services.db.GuildRepository;
 import com.bluefoxhost.services.db.ReminderRepository;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.VoiceChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -25,6 +27,7 @@ public class DatabaseService {
 
     private final Connection connection;
     private final GuildRepository guildRepository;
+    private final GuildMessageConfigRepository guildMessageConfigRepository;
     private final CounterRepository counterRepository;
     private final CounterUpdateQueueRepository counterUpdateQueueRepository;
     private final ReminderRepository reminderRepository;
@@ -34,6 +37,7 @@ public class DatabaseService {
         Class.forName("com.mysql.cj.jdbc.Driver");
         this.connection = DriverManager.getConnection(url, username, password);
         this.guildRepository = new GuildRepository(connection);
+        this.guildMessageConfigRepository = new GuildMessageConfigRepository(connection);
         this.counterRepository = new CounterRepository(connection);
         this.counterUpdateQueueRepository = new CounterUpdateQueueRepository(connection);
         this.reminderRepository = new ReminderRepository(connection);
@@ -42,6 +46,10 @@ public class DatabaseService {
 
     public void createGuildsTable() {
         guildRepository.createTable();
+    }
+
+    public void createGuildMessageConfigsTable() {
+        guildMessageConfigRepository.createTable();
     }
 
     public void createCountersTable() {
@@ -56,14 +64,14 @@ public class DatabaseService {
         reminderRepository.createTable();
     }
 
-    public void createCounter(Guild guild, String type, VoiceChannel channel) {
+    public void createCounter(Guild guild, String type, GuildChannel channel, String channelKind) {
         if (guild == null || channel == null || type == null) {
             return;
         }
-        counterRepository.insert(guild.getId(), type, channel.getId());
+        counterRepository.insert(guild.getId(), type, channel.getId(), channelKind);
     }
 
-    public void removeCounter(Guild guild, VoiceChannel channel) {
+    public void removeCounter(Guild guild, GuildChannel channel) {
         if (guild == null || channel == null) {
             return;
         }
@@ -77,11 +85,11 @@ public class DatabaseService {
         counterRepository.delete(guild.getId(), channelId);
     }
 
-    public Counter getCounter(VoiceChannel channel) {
-        if (channel == null) {
+    public Counter getCounter(String channelId) {
+        if (channelId == null) {
             return null;
         }
-        return counterRepository.findByChannelId(channel.getId());
+        return counterRepository.findByChannelId(channelId);
     }
 
     public List<Counter> getCounters(Guild guild) {
@@ -93,6 +101,34 @@ public class DatabaseService {
 
     public List<Counter> getCounters() {
         return counterRepository.findAll();
+    }
+
+    public GuildMessageConfig getGuildMessageConfig(Guild guild, String type) {
+        if (guild == null || type == null) {
+            return null;
+        }
+        return guildMessageConfigRepository.find(guild.getId(), type);
+    }
+
+    public GuildMessageConfig getGuildMessageConfig(String guildId, String type) {
+        if (guildId == null || type == null) {
+            return null;
+        }
+        return guildMessageConfigRepository.find(guildId, type);
+    }
+
+    public void setGuildMessageConfig(GuildMessageConfig config) {
+        if (config == null || config.getGuildId() == null || config.getType() == null) {
+            return;
+        }
+        guildMessageConfigRepository.upsert(config);
+    }
+
+    public void disableGuildMessageConfig(Guild guild, String type) {
+        if (guild == null || type == null) {
+            return;
+        }
+        guildMessageConfigRepository.disable(guild.getId(), type);
     }
 
     public Integer getCounterGoal(Guild guild, String type) {

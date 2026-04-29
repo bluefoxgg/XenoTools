@@ -6,12 +6,11 @@ import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 
-import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -19,7 +18,7 @@ import java.util.List;
 public class Language extends Command {
 
     public Language() {
-        super(new CommandData("language", "View or set this server language")
+        super(Commands.slash("language", "View or set this server language")
                 .addOptions(
                         new OptionData(OptionType.STRING, "code", "Language code")
                                 .addChoice("English", "en")
@@ -28,13 +27,10 @@ public class Language extends Command {
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         Guild guild = event.getGuild();
         if (guild == null) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "error.guild_only"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "error.guild_only"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -54,20 +50,14 @@ public class Language extends Command {
         }
 
         if (event.getMember() == null || !event.getMember().hasPermission(Permission.ADMINISTRATOR)) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "error.no_permission_admin"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "error.no_permission_admin"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
 
         String code = event.getOption("code").getAsString();
         if (!I18n.isSupported(code)) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "language.invalid", supportedText))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "language.invalid", supportedText));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -75,9 +65,10 @@ public class Language extends Command {
         db.setGuildLanguage(guild, code);
         String normalized = I18n.normalizeLanguage(code);
 
-        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                .setTitle(I18n.t(normalized, "language.updated_title"))
-                .setDescription(I18n.t(normalized, "language.updated_desc", normalized));
+        CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(
+                I18n.t(normalized, "language.updated_title"),
+                I18n.t(normalized, "language.updated_desc", normalized)
+        );
         event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
     }
 }

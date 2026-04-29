@@ -4,13 +4,11 @@ import com.bluefoxhost.services.CommandRegistry;
 import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.LogHelper;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 
-import java.io.IOException;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.logging.Logger;
 
 public class SlashCommand extends ListenerAdapter {
@@ -19,25 +17,20 @@ public class SlashCommand extends ListenerAdapter {
 
     public SlashCommand(CommandRegistry commandRegistry) {
         this.commandRegistry = commandRegistry;
-        Logger commandLogger = null;
-        try {
-            commandLogger = LogHelper.setupLogger("CommandLog", "command.log");
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-        this.logger = commandLogger;
+        this.logger = LogHelper.getCommandLogger();
     }
 
     @Override
-    public void onSlashCommand(SlashCommandEvent event) {
+    public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
         try {
             commandRegistry.handle(event);
         } catch (Exception e) {
             OwnerAlertService.reportSlashError(event, e);
             try {
-                CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                        .setTitle("Error")
-                        .setDescription("An unexpected error occurred while running this command.");
+                CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(
+                        "Error",
+                        "An unexpected error occurred while running this command."
+                );
                 if (event.isAcknowledged()) {
                     event.getHook().editOriginalEmbeds(embedBuilder.build()).queue(
                             success -> {},
@@ -55,19 +48,23 @@ public class SlashCommand extends ListenerAdapter {
             return;
         }
 
-        if (logger == null) {
-            System.out.println("Logger is null.");
-            return;
-        }
-
-        String user = event.getUser().getName();
+        String user = event.getUser().getName() + " (" + event.getUser().getId() + ")";
         String command = event.getCommandString();
-        String guild = (event.getGuild() != null) ? event.getGuild().getName() : "Direct Message";
+        String guild = (event.getGuild() != null) ? event.getGuild().getName() + " (" + event.getGuild().getId() + ")" : "Direct Message";
+        logger.info("Slash command | guild=" + guild + " | user=" + user + " | command=" + command);
+    }
 
-        ZoneId cst = ZoneId.of("America/Chicago");
-        ZonedDateTime now = ZonedDateTime.now(cst);
-        String timestamp = now.format(DateTimeFormatter.ofPattern("M/d/yyyy h:mm a 'CST'"));
-
-        logger.info(String.format("[%s] [%s] (%s): %s", timestamp, guild, user, command));
+    @Override
+    public void onCommandAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
+        try {
+            commandRegistry.handle(event);
+        } catch (Exception ignored) {
+            if (!event.isAcknowledged()) {
+                event.replyChoices(Collections.emptyList()).queue(
+                        success -> {},
+                        failure -> {}
+                );
+            }
+        }
     }
 }

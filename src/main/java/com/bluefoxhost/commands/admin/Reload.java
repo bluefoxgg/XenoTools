@@ -6,32 +6,24 @@ import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.Permission;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
-
-import java.awt.Color;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 
 public class Reload extends Command {
 
     public Reload() {
-        super(new CommandData("reload", "Reload bot caches and background systems"));
+        super(Commands.slash("reload", "Reload bot caches and background systems"));
     }
 
     @Override
-    public void execute(SlashCommandEvent event) {
+    public void execute(SlashCommandInteractionEvent event) {
         if (event.getGuild() == null || event.getMember() == null) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "error.guild_only"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "error.guild_only"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
         if (!event.getMember().hasPermission(Permission.ADMINISTRATOR)) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "error.no_permission_admin"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "error.no_permission_admin"));
             event.replyEmbeds(embedBuilder.build()).setEphemeral(true).queue();
             return;
         }
@@ -47,15 +39,10 @@ public class Reload extends Command {
             presenceService.updateStatus();
             counterService.refreshNow();
 
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "reload.title"))
-                    .setDescription(tr(event, "reload.success"));
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.success(tr(event, "reload.title"), tr(event, "reload.success"));
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         } catch (Exception e) {
-            CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
-                    .setTitle(tr(event, "common.error"))
-                    .setDescription(tr(event, "reload.failed"))
-                    .setColor(Color.RED);
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "reload.failed"));
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
         }
     }
