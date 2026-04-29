@@ -218,10 +218,12 @@ public final class I18n {
         en.put("config.color_invalid", "Invalid `color`. Use hex format like `#5865F2`.");
         en.put("config.thumbnail_invalid", "Invalid `thumbnail_url`. Use a full `http://` or `https://` URL.");
         en.put("config.image_invalid", "Invalid `image_url`. Use a full `http://` or `https://` URL.");
-        en.put("mc.title", "Minecraft Server Status");
+        en.put("mc.title", "{0} Minecraft Server Status");
         en.put("mc.desc", "**Online**: {0}\n**Host**: {1}\n**Port**: {2}\n**Version**: {3}\n**Players**: {4}/{5}\n**MOTD**: ```{6}```");
         en.put("mc.failed", "Failed to fetch minecraft server information for: {0}:{1}");
         en.put("mc.invalid_host", "Invalid host. Use `host` or `host:port`, e.g. `1.1.1.1:4444`.");
+        en.put("mc.widget_title", "{0} Minecraft Server Widget");
+        en.put("mc.widget_desc", "Widget for `{0}:{1}`.");
         en.put("remind.created_title", "Reminder Created");
         en.put("remind.created_desc_relative", "I will remind you in **{0} {1}**.");
         en.put("remind.created_desc_absolute", "I will remind you at **{0}** ({1}).");
@@ -452,10 +454,12 @@ public final class I18n {
         es.put("config.color_invalid", "`color` invalido. Usa formato hex como `#5865F2`.");
         es.put("config.thumbnail_invalid", "`thumbnail_url` invalido. Usa una URL completa `http://` o `https://`.");
         es.put("config.image_invalid", "`image_url` invalido. Usa una URL completa `http://` o `https://`.");
-        es.put("mc.title", "Estado del Servidor de Minecraft");
+        es.put("mc.title", "Estado del Servidor de Minecraft {0}");
         es.put("mc.desc", "**Online**: {0}\n**Host**: {1}\n**Puerto**: {2}\n**Version**: {3}\n**Jugadores**: {4}/{5}\n**MOTD**: ```{6}```");
         es.put("mc.failed", "No se pudo obtener informacion del servidor de minecraft: {0}:{1}");
         es.put("mc.invalid_host", "Host invalido. Usa `host` o `host:port`, por ejemplo `1.1.1.1:4444`.");
+        es.put("mc.widget_title", "Widget del Servidor de Minecraft {0}");
+        es.put("mc.widget_desc", "Widget para `{0}:{1}`.");
         es.put("remind.created_title", "Recordatorio Creado");
         es.put("remind.created_desc_relative", "Te recordare en **{0} {1}**.");
         es.put("remind.created_desc_absolute", "Te recordare en **{0}** ({1}).");
