@@ -179,6 +179,11 @@ public final class I18n {
         en.put("ownership.counter_queue_cooldown_cache", "Cooldown Cache");
         en.put("ownership.counter_queue_ban_cache", "Ban Cache");
         en.put("ownership.counter_queue_worker", "Worker");
+        en.put("ownership.logs_title", "Recent Bot Logs");
+        en.put("ownership.logs_empty", "No matching logs found.");
+        en.put("ownership.logs_level", "Level");
+        en.put("ownership.logs_count", "Count");
+        en.put("ownership.logs_invalid_level", "Invalid log level. Use `all`, `info`, `warn`, or `error`.");
         en.put("ownership.unknown_subcommand", "Unknown ownership subcommand.");
         en.put("reload.title", "Reload");
         en.put("reload.success", "Reloaded caches and background systems.");
@@ -415,6 +420,11 @@ public final class I18n {
         es.put("ownership.counter_queue_cooldown_cache", "Cache de Cooldown");
         es.put("ownership.counter_queue_ban_cache", "Cache de Baneos");
         es.put("ownership.counter_queue_worker", "Worker");
+        es.put("ownership.logs_title", "Logs Recientes del Bot");
+        es.put("ownership.logs_empty", "No se encontraron logs coincidentes.");
+        es.put("ownership.logs_level", "Nivel");
+        es.put("ownership.logs_count", "Cantidad");
+        es.put("ownership.logs_invalid_level", "Nivel de log invalido. Usa `all`, `info`, `warn`, o `error`.");
         es.put("ownership.unknown_subcommand", "Subcomando de ownership desconocido.");
         es.put("reload.title", "Recargar");
         es.put("reload.success", "Se recargaron las caches y sistemas en segundo plano.");

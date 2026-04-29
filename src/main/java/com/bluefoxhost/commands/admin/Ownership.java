@@ -1,6 +1,7 @@
 package com.bluefoxhost.commands.admin;
 
 import com.bluefoxhost.commands.Command;
+import com.bluefoxhost.models.BotLog;
 import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
@@ -21,6 +22,8 @@ import java.util.stream.Collectors;
 public class Ownership extends Command {
     private static final int DEFAULT_GUILD_LIST_LIMIT = 10;
     private static final int MAX_GUILD_LIST_LIMIT = 25;
+    private static final int DEFAULT_LOG_LIMIT = 10;
+    private static final int MAX_LOG_LIMIT = 25;
     private final String ownerUserId;
 
     public Ownership() {
@@ -41,6 +44,15 @@ public class Ownership extends Command {
                                                 .addChoice("boosts", "boosts")
                                 ),
                         new SubcommandData("counter_queue_status", "Show counter queue worker status"),
+                        new SubcommandData("logs", "Show recent bot logs")
+                                .addOptions(
+                                        new OptionData(OptionType.STRING, "level", "Minimum log level", false)
+                                                .addChoice("all", "all")
+                                                .addChoice("info", "info")
+                                                .addChoice("warn", "warn")
+                                                .addChoice("error", "error"),
+                                        new OptionData(OptionType.INTEGER, "count", "How many logs to show (1-25)", false)
+                                ),
                         new SubcommandData("ban_guild", "Block a guild from using the bot")
                                 .addOptions(new OptionData(OptionType.STRING, "guild_id", "Guild ID", true)),
                         new SubcommandData("unban_guild", "Remove a guild ban")
@@ -124,8 +136,34 @@ public class Ownership extends Command {
             handleCounterQueueStatus(event);
             return;
         }
+        if ("logs".equals(subcommand)) {
+            handleLogs(event, db);
+            return;
+        }
 
         CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ownership.unknown_subcommand"));
+        event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+    }
+
+    private void handleLogs(SlashCommandInteractionEvent event, DatabaseService db) {
+        String level = event.getOption("level") == null ? "all" : event.getOption("level").getAsString().toLowerCase(Locale.ROOT);
+        int requested = event.getOption("count") == null ? DEFAULT_LOG_LIMIT : (int) event.getOption("count").getAsLong();
+        int limit = Math.max(1, Math.min(MAX_LOG_LIMIT, requested));
+
+        List<String> levels = levelsForFilter(level);
+        if (levels == null) {
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ownership.logs_invalid_level"));
+            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+            return;
+        }
+
+        List<BotLog> logs = db.getRecentBotLogs(levels, limit);
+        String description = formatLogs(logs, event);
+        CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
+                .setTitle(tr(event, "ownership.logs_title"))
+                .setDescription(description)
+                .setField(tr(event, "ownership.logs_level"), level, true)
+                .setField(tr(event, "ownership.logs_count"), String.valueOf(logs.size()), true);
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
@@ -251,6 +289,62 @@ public class Ownership extends Command {
 
     private static String requiredGuildId(SlashCommandInteractionEvent event) {
         return event.getOption("guild_id").getAsString();
+    }
+
+    private static List<String> levelsForFilter(String level) {
+        if ("all".equals(level)) {
+            return java.util.Collections.emptyList();
+        }
+        if ("info".equals(level)) {
+            return java.util.Arrays.asList("INFO", "WARN", "ERROR");
+        }
+        if ("warn".equals(level)) {
+            return java.util.Arrays.asList("WARN", "ERROR");
+        }
+        if ("error".equals(level)) {
+            return java.util.Collections.singletonList("ERROR");
+        }
+        return null;
+    }
+
+    private String formatLogs(List<BotLog> logs, SlashCommandInteractionEvent event) {
+        if (logs.isEmpty()) {
+            return tr(event, "ownership.logs_empty");
+        }
+
+        StringBuilder builder = new StringBuilder();
+        for (BotLog log : logs) {
+            String line = "`#" + log.getId() + "` "
+                    + DiscordTimestamps.localAndRelative(log.getCreatedAt())
+                    + " **" + log.getLevel() + "** "
+                    + "`" + sanitizeInline(log.getLogger()) + "` "
+                    + trim(log.getMessage(), 180);
+            if (log.getThrown() != null && !log.getThrown().trim().isEmpty()) {
+                line += " _(stack)_";
+            }
+            if (builder.length() + line.length() + 1 > 3900) {
+                break;
+            }
+            builder.append(line).append("\n");
+        }
+        return builder.toString().trim();
+    }
+
+    private static String sanitizeInline(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return "unknown";
+        }
+        return value.replace("`", "'");
+    }
+
+    private static String trim(String value, int maxLength) {
+        if (value == null) {
+            return "";
+        }
+        if (value.length() <= maxLength) {
+            return value;
+        }
+        return value.substring(0, Math.max(0, maxLength - 3)) + "...";
     }
 
     private static String formatDuration(long millis) {
