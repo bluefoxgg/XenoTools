@@ -103,12 +103,13 @@ public class CounterService {
                 + " | burst=" + globalBurstCapacity
                 + " | claimBatch=" + claimBatchSize);
 
+        scanCounters(false);
         scheduler.scheduleAtFixedRate(new Runnable() {
             @Override
             public void run() {
                 scanCounters(true);
             }
-        }, 0L, scanIntervalMs, TimeUnit.MILLISECONDS);
+        }, scanIntervalMs, scanIntervalMs, TimeUnit.MILLISECONDS);
         scheduler.scheduleWithFixedDelay(new Runnable() {
             @Override
             public void run() {
@@ -155,9 +156,12 @@ public class CounterService {
 
     public QueueStatus queueStatus() {
         long now = System.currentTimeMillis();
+        Long oldestPendingNextAttemptAt = databaseService.oldestPendingCounterUpdateNextAttemptAt();
         return new QueueStatus(
                 databaseService.pendingCounterUpdateJobCount(),
                 databaseService.processingCounterUpdateJobCount(),
+                databaseService.readyCounterUpdateJobCount(now),
+                oldestPendingNextAttemptAt == null ? 0L : oldestPendingNextAttemptAt,
                 metricScanned,
                 metricEnqueued,
                 metricNoop,
@@ -728,6 +732,8 @@ public class CounterService {
     public static final class QueueStatus {
         private final int pending;
         private final int processing;
+        private final int ready;
+        private final long oldestPendingNextAttemptAtMs;
         private final long scanned;
         private final long enqueued;
         private final long noop;
@@ -745,6 +751,8 @@ public class CounterService {
         public QueueStatus(
                 int pending,
                 int processing,
+                int ready,
+                long oldestPendingNextAttemptAtMs,
                 long scanned,
                 long enqueued,
                 long noop,
@@ -761,6 +769,8 @@ public class CounterService {
         ) {
             this.pending = pending;
             this.processing = processing;
+            this.ready = ready;
+            this.oldestPendingNextAttemptAtMs = oldestPendingNextAttemptAtMs;
             this.scanned = scanned;
             this.enqueued = enqueued;
             this.noop = noop;
@@ -782,6 +792,14 @@ public class CounterService {
 
         public int getProcessing() {
             return processing;
+        }
+
+        public int getReady() {
+            return ready;
+        }
+
+        public long getOldestPendingNextAttemptAtMs() {
+            return oldestPendingNextAttemptAtMs;
         }
 
         public long getScanned() {

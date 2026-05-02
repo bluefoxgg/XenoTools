@@ -68,6 +68,11 @@ public class CounterUpdateQueueRepository {
             "SELECT COUNT(*) FROM counter_update_jobs WHERE status = 'pending'";
     private static final String COUNT_PROCESSING_SQL =
             "SELECT COUNT(*) FROM counter_update_jobs WHERE status = 'processing'";
+    private static final String COUNT_READY_SQL =
+            "SELECT COUNT(*) FROM counter_update_jobs " +
+                    "WHERE status = 'pending' AND next_attempt_at <= ? AND (lock_until IS NULL OR lock_until <= ?)";
+    private static final String OLDEST_PENDING_NEXT_ATTEMPT_SQL =
+            "SELECT MIN(next_attempt_at) FROM counter_update_jobs WHERE status = 'pending'";
 
     private final Connection connection;
 
@@ -154,18 +159,42 @@ public class CounterUpdateQueueRepository {
         return singleCount(COUNT_PROCESSING_SQL);
     }
 
+    public int readyCount(long now) {
+        try (PreparedStatement stmt = connection.prepareStatement(COUNT_READY_SQL)) {
+            stmt.setLong(1, now);
+            stmt.setLong(2, now);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error counting ready counter update jobs", e);
+        }
+        return 0;
+    }
+
+    public Long oldestPendingNextAttemptAt() {
+        try (PreparedStatement stmt = connection.prepareStatement(OLDEST_PENDING_NEXT_ATTEMPT_SQL);
+             ResultSet rs = stmt.executeQuery()) {
+            if (rs.next()) {
+                long value = rs.getLong(1);
+                if (!rs.wasNull()) {
+                    return value;
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error reading oldest pending counter update job", e);
+        }
+        return null;
+    }
+
     public List<CounterUpdateJob> claimReadyJobs(String workerId, long now, long lockUntil, int limit) {
-        String claimSql =
-                "UPDATE counter_update_jobs q JOIN (" +
-                        "SELECT id FROM counter_update_jobs " +
-                        "WHERE status = 'pending' AND next_attempt_at <= ? AND (lock_until IS NULL OR lock_until <= ?) " +
-                        "ORDER BY next_attempt_at ASC, priority DESC LIMIT ?" +
-                        ") src ON q.id = src.id " +
-                        "SET q.status = 'processing', q.locked_by = ?, q.lock_until = ?, q.updated_at = ?";
-        String selectSql =
+        String selectReadySql =
                 "SELECT id, channel_id, guild_id, desired_name, priority, attempts, next_attempt_at " +
-                        "FROM counter_update_jobs WHERE status = 'processing' AND locked_by = ? AND lock_until = ? " +
-                        "ORDER BY next_attempt_at ASC, priority DESC";
+                        "FROM counter_update_jobs " +
+                        "WHERE status = 'pending' AND next_attempt_at <= ? AND (lock_until IS NULL OR lock_until <= ?) " +
+                        "ORDER BY next_attempt_at ASC, priority DESC LIMIT ? FOR UPDATE";
 
         synchronized (connection) {
             List<CounterUpdateJob> jobs = new ArrayList<>();
@@ -177,19 +206,10 @@ public class CounterUpdateQueueRepository {
                     connection.setAutoCommit(false);
                     changedAutoCommit = true;
                 }
-                try (PreparedStatement claimStmt = connection.prepareStatement(claimSql)) {
-                    claimStmt.setLong(1, now);
-                    claimStmt.setLong(2, now);
-                    claimStmt.setInt(3, limit);
-                    claimStmt.setString(4, workerId);
-                    claimStmt.setLong(5, lockUntil);
-                    claimStmt.setLong(6, now);
-                    claimStmt.executeUpdate();
-                }
-
-                try (PreparedStatement selectStmt = connection.prepareStatement(selectSql)) {
-                    selectStmt.setString(1, workerId);
-                    selectStmt.setLong(2, lockUntil);
+                try (PreparedStatement selectStmt = connection.prepareStatement(selectReadySql)) {
+                    selectStmt.setLong(1, now);
+                    selectStmt.setLong(2, now);
+                    selectStmt.setInt(3, limit);
                     try (ResultSet rs = selectStmt.executeQuery()) {
                         while (rs.next()) {
                             jobs.add(new CounterUpdateJob(
@@ -202,6 +222,22 @@ public class CounterUpdateQueueRepository {
                                     rs.getLong("next_attempt_at")
                             ));
                         }
+                    }
+                }
+
+                if (!jobs.isEmpty()) {
+                    String updateSql = "UPDATE counter_update_jobs SET status = 'processing', locked_by = ?, lock_until = ?, updated_at = ? "
+                            + "WHERE id IN (" + placeholders(jobs.size()) + ")";
+                    try (PreparedStatement updateStmt = connection.prepareStatement(updateSql)) {
+                        updateStmt.setString(1, workerId);
+                        updateStmt.setLong(2, lockUntil);
+                        updateStmt.setLong(3, now);
+                        int index = 4;
+                        for (CounterUpdateJob job : jobs) {
+                            updateStmt.setLong(index, job.getId());
+                            index++;
+                        }
+                        updateStmt.executeUpdate();
                     }
                 }
 
@@ -226,6 +262,17 @@ public class CounterUpdateQueueRepository {
             }
             return jobs;
         }
+    }
+
+    private static String placeholders(int count) {
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                builder.append(", ");
+            }
+            builder.append("?");
+        }
+        return builder.toString();
     }
 
     public void deleteById(long id) {
