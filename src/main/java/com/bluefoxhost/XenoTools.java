@@ -40,6 +40,7 @@ import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.PremiumService;
 import com.bluefoxhost.util.LogHelper;
 import com.bluefoxhost.util.DatabaseLogHandler;
+import com.bluefoxhost.util.OwnerAlertLogHandler;
 import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -117,6 +118,7 @@ public class XenoTools {
         AiService aiService = new AiService();
         PremiumService premiumService = new PremiumService(databaseService);
         AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService, aiService));
+        LogHelper.attachOwnerAlerts(new OwnerAlertLogHandler());
 
         JDABuilder builder = createBuilder(token);
         commandRegistry.register(COMMANDS);

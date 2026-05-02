@@ -64,6 +64,13 @@ public final class LogHelper {
         Logger.getLogger(APP_LOGGER_NAME).addHandler(databaseLogHandler);
     }
 
+    public static synchronized void attachOwnerAlerts(OwnerAlertLogHandler ownerAlertLogHandler) {
+        ownerAlertLogHandler.setLevel(Level.SEVERE);
+        Logger.getLogger("").addHandler(ownerAlertLogHandler);
+        Logger.getLogger(ROOT_LOGGER_NAME).addHandler(ownerAlertLogHandler);
+        Logger.getLogger(APP_LOGGER_NAME).addHandler(ownerAlertLogHandler);
+    }
+
     public static Logger getLogger(Class<?> type) {
         return Logger.getLogger(ROOT_LOGGER_NAME + "." + type.getSimpleName());
     }
