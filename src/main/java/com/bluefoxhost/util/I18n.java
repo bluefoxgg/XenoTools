@@ -163,7 +163,7 @@ public final class I18n {
         en.put("ownership.guild_list_empty", "No guilds found.");
         en.put("ownership.counter_queue_title", "Counter Queue Status");
         en.put("ownership.counter_queue_runtime_note", "Pending/Processing are persisted queue counts. Other metrics are runtime-only since process start.");
-        en.put("ownership.counter_queue_field_guide", "**Field Guide**\nPending: Jobs waiting to be claimed.\nProcessing: Jobs currently locked by a worker.\nReady: Pending jobs eligible to be claimed now.\nNext Ready: When the oldest pending job becomes eligible.\nStarted: Local timestamp when this worker process started.\nUptime: How long this worker process has been running.\nGlobal Tokens: Current rename budget from the rate limiter.\nRetry Pressure: Backoff pressure from recent failures.\nScanned: Counters checked during scans.\nEnqueued: Rename jobs queued after scans.\nNo-op: Counters already correct (no rename needed).\nApplied: Successful channel renames.\nRetried: Failed jobs rescheduled for another attempt.\nDropped: Jobs abandoned after terminal failure/max attempts.\nCooldown Cache: Channels currently in local cooldown.\nBan Cache: Cached ban-count entries.\nWorker: Unique ID of the active worker.");
+        en.put("ownership.counter_queue_field_guide", "**Field Guide**\nPending: Jobs waiting to be claimed.\nProcessing: Jobs currently locked by a worker.\nReady: Pending jobs eligible to be claimed now.\nNext Ready: When the oldest pending job becomes eligible.\nStarted: Local timestamp when this worker process started.\nUptime: How long this worker process has been running.\nGlobal Tokens: Current rename budget from the rate limiter.\nRetry Pressure: Backoff pressure from recent failures.\nScanned: Counters checked during scans.\nEnqueued: Rename jobs queued after scans.\nClaimed: Jobs claimed by this worker since process start.\nNo-op: Counters already correct (no rename needed).\nApplied: Successful channel renames.\nRetried: Failed jobs rescheduled for another attempt.\nDropped: Jobs abandoned after terminal failure/max attempts.\nCooldown Cache: Channels currently in local cooldown.\nBan Cache: Cached ban-count entries.\nWorker: Unique ID of the active worker.");
         en.put("ownership.counter_queue_pending", "Pending");
         en.put("ownership.counter_queue_processing", "Processing");
         en.put("ownership.counter_queue_ready", "Ready");
@@ -174,6 +174,7 @@ public final class I18n {
         en.put("ownership.counter_queue_retry_pressure", "Retry Pressure");
         en.put("ownership.counter_queue_scanned", "Scanned");
         en.put("ownership.counter_queue_enqueued", "Enqueued");
+        en.put("ownership.counter_queue_claimed", "Claimed");
         en.put("ownership.counter_queue_noop", "No-op");
         en.put("ownership.counter_queue_applied", "Applied");
         en.put("ownership.counter_queue_retried", "Retried");
@@ -406,7 +407,7 @@ public final class I18n {
         es.put("ownership.guild_list_empty", "No se encontraron servidores.");
         es.put("ownership.counter_queue_title", "Estado de Cola de Contadores");
         es.put("ownership.counter_queue_runtime_note", "Pendientes/Procesando son conteos persistidos en la cola. Las demas metricas son solo de runtime desde el inicio del proceso.");
-        es.put("ownership.counter_queue_field_guide", "**Guia de Campos**\nPendientes: Trabajos esperando ser reclamados.\nProcesando: Trabajos bloqueados actualmente por un worker.\nListos: Trabajos pendientes elegibles para reclamarse ahora.\nProximo Listo: Cuando el trabajo pendiente mas antiguo sera elegible.\nInicio: Marca de tiempo local cuando inicio este proceso worker.\nTiempo activo: Tiempo que lleva ejecutandose este proceso worker.\nTokens Globales: Presupuesto actual de renombres del limitador.\nPresion de Reintentos: Presion de backoff por fallos recientes.\nEscaneados: Contadores revisados durante los escaneos.\nEncolados: Trabajos de renombre encolados tras los escaneos.\nSin Cambios: Contadores ya correctos (sin renombre).\nAplicados: Renombres de canal exitosos.\nReintentados: Trabajos fallidos reprogramados para otro intento.\nDescartados: Trabajos abandonados por fallo terminal/max intentos.\nCache de Cooldown: Canales actualmente en cooldown local.\nCache de Baneos: Entradas cacheadas del conteo de baneos.\nWorker: ID unico del worker activo.");
+        es.put("ownership.counter_queue_field_guide", "**Guia de Campos**\nPendientes: Trabajos esperando ser reclamados.\nProcesando: Trabajos bloqueados actualmente por un worker.\nListos: Trabajos pendientes elegibles para reclamarse ahora.\nProximo Listo: Cuando el trabajo pendiente mas antiguo sera elegible.\nInicio: Marca de tiempo local cuando inicio este proceso worker.\nTiempo activo: Tiempo que lleva ejecutandose este proceso worker.\nTokens Globales: Presupuesto actual de renombres del limitador.\nPresion de Reintentos: Presion de backoff por fallos recientes.\nEscaneados: Contadores revisados durante los escaneos.\nEncolados: Trabajos de renombre encolados tras los escaneos.\nReclamados: Trabajos reclamados por este worker desde el inicio del proceso.\nSin Cambios: Contadores ya correctos (sin renombre).\nAplicados: Renombres de canal exitosos.\nReintentados: Trabajos fallidos reprogramados para otro intento.\nDescartados: Trabajos abandonados por fallo terminal/max intentos.\nCache de Cooldown: Canales actualmente en cooldown local.\nCache de Baneos: Entradas cacheadas del conteo de baneos.\nWorker: ID unico del worker activo.");
         es.put("ownership.counter_queue_pending", "Pendientes");
         es.put("ownership.counter_queue_processing", "Procesando");
         es.put("ownership.counter_queue_ready", "Listos");
@@ -417,6 +418,7 @@ public final class I18n {
         es.put("ownership.counter_queue_retry_pressure", "Presion de Reintentos");
         es.put("ownership.counter_queue_scanned", "Escaneados");
         es.put("ownership.counter_queue_enqueued", "Encolados");
+        es.put("ownership.counter_queue_claimed", "Reclamados");
         es.put("ownership.counter_queue_noop", "Sin Cambios");
         es.put("ownership.counter_queue_applied", "Aplicados");
         es.put("ownership.counter_queue_retried", "Reintentados");
