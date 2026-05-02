@@ -66,6 +66,7 @@ public class CounterService {
     // metrics
     private volatile long metricScanned = 0L;
     private volatile long metricEnqueued = 0L;
+    private volatile long metricClaimed = 0L;
     private volatile long metricNoop = 0L;
     private volatile long metricApplied = 0L;
     private volatile long metricRetried = 0L;
@@ -164,6 +165,7 @@ public class CounterService {
                 oldestPendingNextAttemptAt == null ? 0L : oldestPendingNextAttemptAt,
                 metricScanned,
                 metricEnqueued,
+                metricClaimed,
                 metricNoop,
                 metricApplied,
                 metricRetried,
@@ -288,28 +290,39 @@ public class CounterService {
     }
 
     private void drainQueue() {
-        if (jda == null) {
-            return;
-        }
-
-        refillGlobalTokens();
-        decayRetryPressure();
-        int maxToClaim = Math.max(1, (int) Math.floor(globalTokens));
-        maxToClaim = Math.min(maxToClaim, claimBatchSize);
-        if (maxToClaim < 1) {
-            return;
-        }
-
-        long now = System.currentTimeMillis();
-        long lockUntil = now + claimTtlMs;
-        List<CounterUpdateJob> jobs = databaseService.claimCounterUpdateJobs(workerId, now, lockUntil, maxToClaim);
-        for (CounterUpdateJob job : jobs) {
-            if (globalTokens < 1.0d) {
-                databaseService.requeueCounterUpdateJob(job.getId(), job.getAttempts(), now + 1000L, "local_backpressure");
-                continue;
+        try {
+            if (jda == null) {
+                return;
             }
-            globalTokens -= 1.0d;
-            processJob(job);
+
+            refillGlobalTokens();
+            decayRetryPressure();
+            int maxToClaim = Math.max(1, (int) Math.floor(globalTokens));
+            maxToClaim = Math.min(maxToClaim, claimBatchSize);
+            if (maxToClaim < 1) {
+                return;
+            }
+
+            long now = System.currentTimeMillis();
+            long lockUntil = now + claimTtlMs;
+            List<CounterUpdateJob> jobs = databaseService.claimCounterUpdateJobs(workerId, now, lockUntil, maxToClaim);
+            metricClaimed += jobs.size();
+            for (CounterUpdateJob job : jobs) {
+                try {
+                    if (globalTokens < 1.0d) {
+                        databaseService.requeueCounterUpdateJob(job.getId(), job.getAttempts(), now + 1000L, "local_backpressure");
+                        continue;
+                    }
+                    globalTokens -= 1.0d;
+                    processJob(job);
+                } catch (Exception e) {
+                    onRenameFailure(job, e);
+                }
+            }
+        } catch (Exception e) {
+            Map<String, String> details = new HashMap<>();
+            details.put("worker_id", workerId);
+            OwnerAlertService.report("counter_drain", e, details);
         }
     }
 
@@ -736,6 +749,7 @@ public class CounterService {
         private final long oldestPendingNextAttemptAtMs;
         private final long scanned;
         private final long enqueued;
+        private final long claimed;
         private final long noop;
         private final long applied;
         private final long retried;
@@ -755,6 +769,7 @@ public class CounterService {
                 long oldestPendingNextAttemptAtMs,
                 long scanned,
                 long enqueued,
+                long claimed,
                 long noop,
                 long applied,
                 long retried,
@@ -773,6 +788,7 @@ public class CounterService {
             this.oldestPendingNextAttemptAtMs = oldestPendingNextAttemptAtMs;
             this.scanned = scanned;
             this.enqueued = enqueued;
+            this.claimed = claimed;
             this.noop = noop;
             this.applied = applied;
             this.retried = retried;
@@ -808,6 +824,10 @@ public class CounterService {
 
         public long getEnqueued() {
             return enqueued;
+        }
+
+        public long getClaimed() {
+            return claimed;
         }
 
         public long getNoop() {

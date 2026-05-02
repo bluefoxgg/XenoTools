@@ -187,6 +187,7 @@ public class Ownership extends Command {
                 .setField(tr(event, "ownership.counter_queue_retry_pressure"), String.format("%.2f", status.getRetryPressure()), true)
                 .setField(tr(event, "ownership.counter_queue_scanned"), String.valueOf(status.getScanned()), true)
                 .setField(tr(event, "ownership.counter_queue_enqueued"), String.valueOf(status.getEnqueued()), true)
+                .setField(tr(event, "ownership.counter_queue_claimed"), String.valueOf(status.getClaimed()), true)
                 .setField(tr(event, "ownership.counter_queue_noop"), String.valueOf(status.getNoop()), true)
                 .setField(tr(event, "ownership.counter_queue_applied"), String.valueOf(status.getApplied()), true)
                 .setField(tr(event, "ownership.counter_queue_retried"), String.valueOf(status.getRetried()), true)
