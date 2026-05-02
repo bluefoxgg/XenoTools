@@ -133,6 +133,26 @@ public class CounterService {
         scanCounters(false);
     }
 
+    public void refreshMemberCounters(Guild guild) {
+        if (guild == null) {
+            return;
+        }
+        invalidateMemberCount(guild);
+        scheduler.schedule(new Runnable() {
+            @Override
+            public void run() {
+                invalidateMemberCount(guild);
+                enqueueGuildCounters(guild, "members", 10, 0L);
+            }
+        }, 2L, TimeUnit.SECONDS);
+    }
+
+    private void invalidateMemberCount(Guild guild) {
+        String guildId = guild.getId();
+        memberCountFetchedAt.remove(guildId);
+        memberCountCache.remove(guildId);
+    }
+
     public QueueStatus queueStatus() {
         long now = System.currentTimeMillis();
         return new QueueStatus(
@@ -205,7 +225,7 @@ public class CounterService {
                 enqueuedInRun++;
             }
 
-            if (enqueuedInRun > 0 || verboseLogs) {
+            if (verboseLogs) {
                 info("Counter scan complete"
                         + " | scanned=" + scannedInRun
                         + " | enqueued=" + enqueuedInRun
@@ -216,6 +236,50 @@ public class CounterService {
             Map<String, String> details = new HashMap<>();
             details.put("worker_id", workerId);
             OwnerAlertService.report("counter_scan", e, details);
+        }
+    }
+
+    private void enqueueGuildCounters(Guild guild, String type, int priority, long delayMs) {
+        try {
+            List<Counter> counters = databaseService.getCounters(guild);
+            long now = System.currentTimeMillis();
+            for (Counter counter : counters) {
+                if (!type.equals(counter.getType())) {
+                    continue;
+                }
+                GuildChannel guildChannel = guild.getGuildChannelById(counter.getChannelId());
+                if (guildChannel == null) {
+                    databaseService.removeCounter(guild, counter.getChannelId());
+                    databaseService.removeCounterUpdateJobByChannel(counter.getChannelId());
+                    continue;
+                }
+
+                String desiredName = desiredName(guild, counter.getType());
+                if (desiredName == null || desiredName.trim().isEmpty()) {
+                    continue;
+                }
+                if (desiredName.equals(guildChannel.getName())) {
+                    databaseService.removeCounterUpdateJobByChannel(counter.getChannelId());
+                    metricNoop++;
+                    continue;
+                }
+
+                databaseService.enqueueCounterUpdateJob(
+                        counter.getChannelId(),
+                        counter.getGuildId(),
+                        desiredName,
+                        priority,
+                        0,
+                        now + Math.max(0L, delayMs)
+                );
+                metricEnqueued++;
+            }
+        } catch (Exception e) {
+            Map<String, String> details = new HashMap<>();
+            details.put("worker_id", workerId);
+            details.put("guild_id", guild.getId());
+            details.put("type", type);
+            OwnerAlertService.report("counter_enqueue_guild", e, details);
         }
     }
 
@@ -538,6 +602,12 @@ public class CounterService {
         Integer cached = memberCountCache.get(guildId);
         if (fetchedAt != null && cached != null && (now - fetchedAt) < memberCountCacheTtlMs) {
             return cached;
+        }
+        int liveCount = guild.getMemberCount();
+        if (liveCount > 0) {
+            memberCountCache.put(guildId, liveCount);
+            memberCountFetchedAt.put(guildId, now);
+            return liveCount;
         }
         try {
             int count = guild.retrieveMetaData().complete().getApproximateMembers();
