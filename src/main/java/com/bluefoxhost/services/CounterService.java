@@ -398,6 +398,7 @@ public class CounterService {
 
         retryPressure += decision.retryPressureIncrease;
         metricRetried++;
+        channelCooldownUntil.put(job.getChannelId(), System.currentTimeMillis() + decision.retryDelayMs);
         warn("Counter update retry"
                 + " | guild=" + job.getGuildId()
                 + " | channel=" + job.getChannelId()
@@ -431,7 +432,7 @@ public class CounterService {
 
             if (response != null && response.isRateLimit()) {
                 long retryAfter = response.retryAfter > 0L ? response.retryAfter : baseRetryMs;
-                return FailureDecision.retry(Math.min(maxRetryMs, Math.max(baseRetryMs, retryAfter)), 4.0d);
+                return FailureDecision.retry(Math.max(baseRetryMs, retryAfter), 4.0d);
             }
 
             if (errorResponse == ErrorResponse.MISSING_ACCESS

@@ -2,14 +2,18 @@ package com.bluefoxhost.services;
 
 import com.bluefoxhost.models.GuildMessageConfig;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import com.bluefoxhost.util.LogHelper;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
 
 import java.awt.Color;
+import java.util.logging.Logger;
 
 public final class GuildMessageService {
+    private static final Logger LOGGER = LogHelper.getLogger(GuildMessageService.class);
     public static final String TYPE_WELCOME = "welcome";
     public static final String TYPE_LEAVE = "leave";
 
@@ -24,6 +28,20 @@ public final class GuildMessageService {
 
         GuildChannel guildChannel = guild.getGuildChannelById(config.getChannelId());
         if (!(guildChannel instanceof MessageChannel)) {
+            return;
+        }
+        if (!guild.getSelfMember().hasPermission(guildChannel, Permission.MESSAGE_SEND)) {
+            LOGGER.warning("Configured " + type + " message channel is not writable"
+                    + " | guild=" + guild.getId()
+                    + " | channel=" + guildChannel.getId()
+                    + " | missing=" + Permission.MESSAGE_SEND.getName());
+            return;
+        }
+        if (!guild.getSelfMember().hasPermission(guildChannel, Permission.MESSAGE_EMBED_LINKS)) {
+            LOGGER.warning("Configured " + type + " message channel cannot receive embeds"
+                    + " | guild=" + guild.getId()
+                    + " | channel=" + guildChannel.getId()
+                    + " | missing=" + Permission.MESSAGE_EMBED_LINKS.getName());
             return;
         }
 
