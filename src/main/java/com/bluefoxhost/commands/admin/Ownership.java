@@ -179,6 +179,8 @@ public class Ownership extends Command {
                 )
                 .setField(tr(event, "ownership.counter_queue_pending"), String.valueOf(status.getPending()), true)
                 .setField(tr(event, "ownership.counter_queue_processing"), String.valueOf(status.getProcessing()), true)
+                .setField(tr(event, "ownership.counter_queue_ready"), String.valueOf(status.getReady()), true)
+                .setField(tr(event, "ownership.counter_queue_next_ready"), nextReadyText(status), true)
                 .setField(tr(event, "ownership.counter_queue_started_at"), DiscordTimestamps.localAndRelative(status.getStartedAtMs()), true)
                 .setField(tr(event, "ownership.counter_queue_uptime"), formatDuration(status.getUptimeMs()), true)
                 .setField(tr(event, "ownership.counter_queue_tokens"), String.format("%.2f", status.getTokens()), true)
@@ -193,6 +195,18 @@ public class Ownership extends Command {
                 .setField(tr(event, "ownership.counter_queue_ban_cache"), String.valueOf(status.getBanCacheSize()), true)
                 .setField(tr(event, "ownership.counter_queue_worker"), status.getWorkerId(), false);
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+    }
+
+    private static String nextReadyText(CounterService.QueueStatus status) {
+        long nextAt = status.getOldestPendingNextAttemptAtMs();
+        if (nextAt <= 0L) {
+            return "N/A";
+        }
+        long now = System.currentTimeMillis();
+        if (nextAt <= now) {
+            return "now";
+        }
+        return "in " + formatDuration(nextAt - now);
     }
 
     private void handleGuildInfo(SlashCommandInteractionEvent event, DatabaseService db) {

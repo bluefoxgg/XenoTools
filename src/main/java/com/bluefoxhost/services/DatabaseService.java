@@ -238,6 +238,14 @@ public class DatabaseService {
         return counterUpdateQueueRepository.processingCount();
     }
 
+    public int readyCounterUpdateJobCount(long now) {
+        return counterUpdateQueueRepository.readyCount(now);
+    }
+
+    public Long oldestPendingCounterUpdateNextAttemptAt() {
+        return counterUpdateQueueRepository.oldestPendingNextAttemptAt();
+    }
+
     public long createReminder(String userId, String channelId, String message, long triggerAt, String language) {
         if (userId == null || channelId == null || message == null || language == null || triggerAt <= 0L) {
             return 0L;
