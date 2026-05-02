@@ -14,8 +14,6 @@ import okhttp3.Request;
 import okhttp3.Response;
 import org.json.JSONObject;
 
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -104,11 +102,8 @@ public class Currency extends Command {
     }
 
     private static Conversion convert(double amount, String from, String to) throws Exception {
-        HttpUrl url = HttpUrl.parse("https://api.frankfurter.app/latest")
+        HttpUrl url = HttpUrl.parse("https://open.er-api.com/v6/latest/" + from)
                 .newBuilder()
-                .addQueryParameter("amount", formatRequestAmount(amount))
-                .addQueryParameter("from", from)
-                .addQueryParameter("to", to)
                 .build();
 
         Request request = new Request.Builder().url(url).get().build();
@@ -117,18 +112,23 @@ public class Currency extends Command {
                 throw new IllegalStateException("Currency API request failed");
             }
             JSONObject payload = new JSONObject(response.body().string());
+            if (!"success".equalsIgnoreCase(payload.optString("result"))) {
+                throw new IllegalStateException("Currency API returned failure");
+            }
+
             JSONObject rates = payload.optJSONObject("rates");
             if (rates == null || !rates.has(to)) {
                 throw new IllegalStateException("Currency API response missing target rate");
             }
 
-            double converted = rates.getDouble(to);
-            String date = payload.optString("date", "");
+            double rate = rates.getDouble(to);
+            double converted = amount * rate;
             long updatedAtMs = System.currentTimeMillis();
-            if (!date.isEmpty()) {
-                updatedAtMs = LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
+            long updatedAtSeconds = payload.optLong("time_last_update_unix", 0L);
+            if (updatedAtSeconds > 0L) {
+                updatedAtMs = updatedAtSeconds * 1000L;
             }
-            return new Conversion(converted, converted / amount, updatedAtMs);
+            return new Conversion(converted, rate, updatedAtMs);
         }
     }
 
@@ -145,10 +145,6 @@ public class Currency extends Command {
 
     private static String formatRate(double value) {
         return String.format(Locale.US, "%,.6f", value);
-    }
-
-    private static String formatRequestAmount(double value) {
-        return String.format(Locale.US, "%.10f", value);
     }
 
     private static final class Conversion {
