@@ -120,7 +120,7 @@ public class XenoTools {
 
         JDABuilder builder = createBuilder(token);
         commandRegistry.register(COMMANDS);
-        builder.addEventListeners(createEventListeners(databaseService, commandRegistry, presenceService));
+        builder.addEventListeners(createEventListeners(databaseService, commandRegistry, presenceService, counterService));
 
         JDA jda = builder.build().awaitReady();
         OwnerAlertService.attachJda(jda);
@@ -220,7 +220,8 @@ public class XenoTools {
     private static ListenerAdapter[] createEventListeners(
             DatabaseService databaseService,
             CommandRegistry commandRegistry,
-            PresenceService presenceService
+            PresenceService presenceService,
+            CounterService counterService
     ) {
         return new ListenerAdapter[]{
                 new ReplyContextTracker(),
@@ -229,7 +230,7 @@ public class XenoTools {
                 new ConfigInteractions(databaseService),
                 new GuildJoin(databaseService, presenceService),
                 new GuildLeave(presenceService),
-                new GuildMemberMessages(databaseService),
+                new GuildMemberMessages(databaseService, counterService),
                 new VoiceChannelDelete(databaseService)
         };
     }
