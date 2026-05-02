@@ -20,6 +20,7 @@ import com.bluefoxhost.commands.general.Language;
 import com.bluefoxhost.commands.general.MCServer;
 import com.bluefoxhost.commands.general.Ping;
 import com.bluefoxhost.commands.general.Remind;
+import com.bluefoxhost.commands.general.Screenshot;
 import com.bluefoxhost.commands.general.ServerInfo;
 import com.bluefoxhost.commands.general.Stats;
 import com.bluefoxhost.commands.general.UserInfo;
@@ -81,6 +82,7 @@ public class XenoTools {
             new IP(),
             new Language(),
             new Ping(),
+            new Screenshot(),
             new ServerInfo(),
             new Config(),
             new Embed(),

@@ -18,7 +18,11 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.net.IDN;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -27,6 +31,9 @@ public class Whois extends Command {
     private static final Logger LOGGER = LogHelper.getLogger(Whois.class);
     private static final OkHttpClient HTTP_CLIENT = new OkHttpClient();
     private static final Pattern DOMAIN_PATTERN = Pattern.compile("(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?");
+    private static final long WHOIS_CACHE_MILLIS = Duration.ofHours(24).toMillis();
+    private static final int MAX_CACHE_ENTRIES = 1000;
+    private static final Map<String, CacheEntry<String>> WHOIS_CACHE = new ConcurrentHashMap<>();
 
     private final String apiKey;
 
@@ -54,8 +61,15 @@ public class Whois extends Command {
         String lookupDomain = registrableDomain(host);
         event.deferReply().queue();
 
-        JSONObject response = fetchWhois(lookupDomain);
-        if (response == null || response.has("ErrorMessage")) {
+        CachedValue<String> responseBody = fetchWhois(lookupDomain);
+        if (responseBody == null || responseBody.value == null) {
+            CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "whois.failed", lookupDomain));
+            event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
+            return;
+        }
+
+        JSONObject response = new JSONObject(responseBody.value);
+        if (response.has("ErrorMessage")) {
             CustomEmbedBuilder embedBuilder = CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "whois.failed", lookupDomain));
             event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
             return;
@@ -96,7 +110,8 @@ public class Whois extends Command {
                         organization,
                         country,
                         nameservers,
-                        statuses
+                        statuses,
+                        cacheLabel(event, responseBody)
                 ));
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
@@ -138,7 +153,27 @@ public class Whois extends Command {
                 || "org".equals(label);
     }
 
-    private JSONObject fetchWhois(String domain) {
+    private CachedValue<String> fetchWhois(String domain) {
+        CacheEntry<String> cached = validEntry(WHOIS_CACHE.get(domain));
+        if (cached != null) {
+            return new CachedValue<>(cached.value, true, cached.expiresAtMillis);
+        }
+
+        synchronized (WHOIS_CACHE) {
+            cached = validEntry(WHOIS_CACHE.get(domain));
+            if (cached != null) {
+                return new CachedValue<>(cached.value, true, cached.expiresAtMillis);
+            }
+
+            CachedValue<String> fetched = requestWhois(domain);
+            if (fetched != null && !new JSONObject(fetched.value).has("ErrorMessage")) {
+                putCache(WHOIS_CACHE, domain, fetched.value, fetched.expiresAtMillis);
+            }
+            return fetched;
+        }
+    }
+
+    private CachedValue<String> requestWhois(String domain) {
         HttpUrl url = HttpUrl.parse("https://www.whoisxmlapi.com/whoisserver/WhoisService")
                 .newBuilder()
                 .addQueryParameter("apiKey", apiKey)
@@ -151,11 +186,37 @@ public class Whois extends Command {
             if (!response.isSuccessful()) throw new IOException("Unexpected code " + response);
             ResponseBody body = response.body();
             if (body == null) throw new IOException("Empty response body");
-            return new JSONObject(body.string());
+            return new CachedValue<>(body.string(), false, System.currentTimeMillis() + WHOIS_CACHE_MILLIS);
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to fetch WHOIS information for " + domain, e);
             return null;
         }
+    }
+
+    private CacheEntry<String> validEntry(CacheEntry<String> entry) {
+        if (entry == null) {
+            return null;
+        }
+        if (entry.expiresAtMillis <= System.currentTimeMillis()) {
+            return null;
+        }
+        return entry;
+    }
+
+    private void putCache(Map<String, CacheEntry<String>> cache, String key, String value, long expiresAtMillis) {
+        if (cache.size() >= MAX_CACHE_ENTRIES) {
+            long now = System.currentTimeMillis();
+            cache.entrySet().removeIf(entry -> entry.getValue().expiresAtMillis <= now);
+            if (cache.size() >= MAX_CACHE_ENTRIES) {
+                cache.clear();
+            }
+        }
+        cache.put(key, new CacheEntry<>(value, expiresAtMillis));
+    }
+
+    private String cacheLabel(SlashCommandInteractionEvent event, CachedValue<String> value) {
+        String state = value.cached ? tr(event, "cache.hit") : tr(event, "cache.miss");
+        return tr(event, "cache.label", state, Instant.ofEpochMilli(value.expiresAtMillis).toString());
     }
 
     private JSONObject firstObject(JSONObject first, JSONObject second) {
@@ -225,5 +286,27 @@ public class Whois extends Command {
             return value;
         }
         return value.substring(0, maxLength - 3) + "...";
+    }
+
+    private static class CacheEntry<T> {
+        private final T value;
+        private final long expiresAtMillis;
+
+        private CacheEntry(T value, long expiresAtMillis) {
+            this.value = value;
+            this.expiresAtMillis = expiresAtMillis;
+        }
+    }
+
+    private static class CachedValue<T> {
+        private final T value;
+        private final boolean cached;
+        private final long expiresAtMillis;
+
+        private CachedValue(T value, boolean cached, long expiresAtMillis) {
+            this.value = value;
+            this.cached = cached;
+            this.expiresAtMillis = expiresAtMillis;
+        }
     }
 }
