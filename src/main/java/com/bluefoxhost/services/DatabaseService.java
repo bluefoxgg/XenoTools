@@ -6,6 +6,7 @@ import com.bluefoxhost.models.GuildMessageConfig;
 import com.bluefoxhost.models.LookupCacheEntry;
 import com.bluefoxhost.models.BotLog;
 import com.bluefoxhost.models.Reminder;
+import com.bluefoxhost.models.ScreenshotTarget;
 import com.bluefoxhost.services.db.BotLogRepository;
 import com.bluefoxhost.services.db.CounterRepository;
 import com.bluefoxhost.services.db.CounterUpdateQueueRepository;
@@ -13,6 +14,7 @@ import com.bluefoxhost.services.db.GuildMessageConfigRepository;
 import com.bluefoxhost.services.db.GuildRepository;
 import com.bluefoxhost.services.db.LookupCacheRepository;
 import com.bluefoxhost.services.db.ReminderRepository;
+import com.bluefoxhost.services.db.ScreenshotTargetRepository;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
@@ -37,6 +39,7 @@ public class DatabaseService {
     private final CounterUpdateQueueRepository counterUpdateQueueRepository;
     private final ReminderRepository reminderRepository;
     private final LookupCacheRepository lookupCacheRepository;
+    private final ScreenshotTargetRepository screenshotTargetRepository;
     private final Map<String, Boolean> bannedGuilds = new ConcurrentHashMap<>();
 
     public DatabaseService(String url, String username, String password) throws SQLException, ClassNotFoundException {
@@ -49,6 +52,7 @@ public class DatabaseService {
         this.counterUpdateQueueRepository = new CounterUpdateQueueRepository(connection);
         this.reminderRepository = new ReminderRepository(connection);
         this.lookupCacheRepository = new LookupCacheRepository(connection);
+        this.screenshotTargetRepository = new ScreenshotTargetRepository(connection);
         LOGGER.info("Connected to MySQL database");
     }
 
@@ -80,6 +84,10 @@ public class DatabaseService {
         lookupCacheRepository.createTable();
     }
 
+    public void createScreenshotTargetsTable() {
+        screenshotTargetRepository.createTable();
+    }
+
     public LookupCacheEntry getLookupCacheEntry(String cacheType, String cacheKey) {
         if (cacheType == null || cacheKey == null) {
             return null;
@@ -96,6 +104,41 @@ public class DatabaseService {
 
     public int pruneExpiredLookupCacheEntries() {
         return lookupCacheRepository.deleteExpired(System.currentTimeMillis());
+    }
+
+    public ScreenshotTarget getScreenshotTarget(String userId, String name) {
+        if (userId == null || name == null) {
+            return null;
+        }
+        return screenshotTargetRepository.find(userId, name);
+    }
+
+    public List<ScreenshotTarget> getScreenshotTargets(String userId) {
+        if (userId == null) {
+            return java.util.Collections.emptyList();
+        }
+        return screenshotTargetRepository.findByUser(userId);
+    }
+
+    public int getScreenshotTargetCount(String userId) {
+        if (userId == null) {
+            return 0;
+        }
+        return screenshotTargetRepository.countByUser(userId);
+    }
+
+    public void setScreenshotTarget(ScreenshotTarget target) {
+        if (target == null || target.getUserId() == null || target.getName() == null || target.getUrl() == null) {
+            return;
+        }
+        screenshotTargetRepository.upsert(target);
+    }
+
+    public boolean deleteScreenshotTarget(String userId, String name) {
+        if (userId == null || name == null) {
+            return false;
+        }
+        return screenshotTargetRepository.delete(userId, name);
     }
 
     public long createBotLog(long createdAt, String level, String logger, String message, String thrown, String context) {

@@ -33,10 +33,13 @@ public class ScreenshotService {
     private static final Logger LOGGER = LogHelper.getLogger(ScreenshotService.class);
     private static final int VIEWPORT_WIDTH = 1280;
     private static final int VIEWPORT_HEIGHT = 900;
+    private static final int MOBILE_VIEWPORT_WIDTH = 390;
+    private static final int MOBILE_VIEWPORT_HEIGHT = 844;
     private static final double NAVIGATION_TIMEOUT_MS = 15000.0;
     private static final double SCREENSHOT_TIMEOUT_MS = 20000.0;
     private static final String INSTALL_HINT = "Run `mvn exec:java -e -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args=\"install chromium\"`.";
     private static final String DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+    private static final String DEFAULT_MOBILE_USER_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
     private static final String DEFAULT_ACCEPT_LANGUAGE = "en-US,en;q=0.9";
     private static final String DEFAULT_TIMEZONE = "America/Chicago";
     private static final Set<String> BLOCKED_HOSTS = new HashSet<>(Arrays.asList(
@@ -70,6 +73,7 @@ public class ScreenshotService {
 
     private final Semaphore renderPermit = new Semaphore(1);
     private final String userAgent;
+    private final String mobileUserAgent;
     private final String acceptLanguage;
     private final String timezoneId;
     private Playwright playwright;
@@ -78,6 +82,7 @@ public class ScreenshotService {
     public ScreenshotService() {
         Dotenv dotenv = Dotenv.load();
         this.userAgent = dotenv.get("SCREENSHOT_USER_AGENT", DEFAULT_USER_AGENT);
+        this.mobileUserAgent = dotenv.get("SCREENSHOT_MOBILE_USER_AGENT", DEFAULT_MOBILE_USER_AGENT);
         this.acceptLanguage = dotenv.get("SCREENSHOT_ACCEPT_LANGUAGE", DEFAULT_ACCEPT_LANGUAGE);
         this.timezoneId = dotenv.get("SCREENSHOT_TIMEZONE", DEFAULT_TIMEZONE);
         Runtime.getRuntime().addShutdownHook(new Thread(this::close));
@@ -88,6 +93,11 @@ public class ScreenshotService {
     }
 
     public CaptureResult capture(String url, boolean allowPrivate) {
+        return capture(url, allowPrivate, CaptureOptions.defaults());
+    }
+
+    public CaptureResult capture(String url, boolean allowPrivate, CaptureOptions options) {
+        CaptureOptions normalizedOptions = options == null ? CaptureOptions.defaults() : options.normalized();
         boolean acquired = false;
         try {
             renderPermit.acquire();
@@ -95,14 +105,14 @@ public class ScreenshotService {
             Browser activeBrowser = browser();
             AtomicReference<Failure> blockedFailure = new AtomicReference<>();
             try (BrowserContext context = activeBrowser.newContext(new Browser.NewContextOptions()
-                    .setViewportSize(VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+                    .setViewportSize(normalizedOptions.width(), normalizedOptions.height())
                     .setDeviceScaleFactor(1)
-                    .setIsMobile(false)
-                    .setHasTouch(false)
+                    .setIsMobile(normalizedOptions.mobile())
+                    .setHasTouch(normalizedOptions.mobile())
                     .setLocale(primaryLocale())
                     .setTimezoneId(timezoneId)
-                    .setUserAgent(userAgent)
-                    .setExtraHTTPHeaders(browserHeaders()))) {
+                    .setUserAgent(normalizedOptions.mobile() ? mobileUserAgent : userAgent)
+                    .setExtraHTTPHeaders(browserHeaders(normalizedOptions.mobile())))) {
                 context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
                 context.setDefaultTimeout(SCREENSHOT_TIMEOUT_MS);
                 context.route("**/*", route -> routeRequest(route, route.request(), blockedFailure, allowPrivate));
@@ -111,7 +121,7 @@ public class ScreenshotService {
                 page.addInitScript("Object.defineProperty(navigator, 'webdriver', { get: () => undefined });");
                 page.navigate(url, new Page.NavigateOptions()
                         .setTimeout(NAVIGATION_TIMEOUT_MS)
-                        .setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+                        .setWaitUntil(normalizedOptions.waitUntilState()));
                 Failure blocked = blockedFailure.get();
                 if (blocked != null) {
                     return CaptureResult.failure(blocked);
@@ -123,10 +133,16 @@ public class ScreenshotService {
                     return CaptureResult.failure(finalFailure);
                 }
 
-                try {
-                    page.waitForLoadState(LoadState.NETWORKIDLE, new Page.WaitForLoadStateOptions().setTimeout(3000.0));
-                } catch (Exception ignored) {
-                    // Some pages keep connections open. DOMContentLoaded is enough for this command.
+                if (!normalizedOptions.networkIdle()) {
+                    try {
+                        page.waitForLoadState(LoadState.NETWORKIDLE, new Page.WaitForLoadStateOptions().setTimeout(3000.0));
+                    } catch (Exception ignored) {
+                        // Some pages keep connections open. DOMContentLoaded is enough for this command.
+                    }
+                }
+
+                if (normalizedOptions.delaySeconds() > 0) {
+                    page.waitForTimeout(normalizedOptions.delaySeconds() * 1000.0);
                 }
 
                 blocked = blockedFailure.get();
@@ -136,7 +152,7 @@ public class ScreenshotService {
 
                 byte[] bytes = page.screenshot(new Page.ScreenshotOptions()
                         .setType(ScreenshotType.PNG)
-                        .setFullPage(false)
+                        .setFullPage(normalizedOptions.fullPage())
                         .setTimeout(SCREENSHOT_TIMEOUT_MS));
                 return CaptureResult.success(bytes, finalUrl);
             } catch (Exception e) {
@@ -179,13 +195,18 @@ public class ScreenshotService {
         }
     }
 
-    private Map<String, String> browserHeaders() {
+    private Map<String, String> browserHeaders(boolean mobile) {
         Map<String, String> headers = new HashMap<>();
         headers.put("Accept-Language", acceptLanguage);
         headers.put("Upgrade-Insecure-Requests", "1");
-        headers.put("Sec-CH-UA", "\"Chromium\";v=\"124\", \"Google Chrome\";v=\"124\", \"Not-A.Brand\";v=\"99\"");
-        headers.put("Sec-CH-UA-Mobile", "?0");
-        headers.put("Sec-CH-UA-Platform", "\"Windows\"");
+        if (mobile) {
+            headers.put("Sec-CH-UA-Mobile", "?1");
+            headers.put("Sec-CH-UA-Platform", "\"iOS\"");
+        } else {
+            headers.put("Sec-CH-UA", "\"Chromium\";v=\"124\", \"Google Chrome\";v=\"124\", \"Not-A.Brand\";v=\"99\"");
+            headers.put("Sec-CH-UA-Mobile", "?0");
+            headers.put("Sec-CH-UA-Platform", "\"Windows\"");
+        }
         return headers;
     }
 
@@ -331,6 +352,67 @@ public class ScreenshotService {
         TIMEOUT,
         BROWSER_UNAVAILABLE,
         FAILED
+    }
+
+    public static class CaptureOptions {
+        private final String viewport;
+        private final String waitMode;
+        private final int delaySeconds;
+        private final boolean fullPage;
+
+        public CaptureOptions(String viewport, String waitMode, int delaySeconds, boolean fullPage) {
+            this.viewport = viewport;
+            this.waitMode = waitMode;
+            this.delaySeconds = delaySeconds;
+            this.fullPage = fullPage;
+        }
+
+        public static CaptureOptions defaults() {
+            return new CaptureOptions("desktop", "domcontent", 0, false);
+        }
+
+        private CaptureOptions normalized() {
+            String normalizedViewport = "mobile".equalsIgnoreCase(viewport) ? "mobile" : "desktop";
+            String normalizedWaitMode = "networkidle".equalsIgnoreCase(waitMode) ? "networkidle" : "domcontent";
+            int normalizedDelay = Math.max(0, Math.min(5, delaySeconds));
+            return new CaptureOptions(normalizedViewport, normalizedWaitMode, normalizedDelay, fullPage);
+        }
+
+        public String viewport() {
+            return viewport;
+        }
+
+        public String waitMode() {
+            return waitMode;
+        }
+
+        public int delaySeconds() {
+            return delaySeconds;
+        }
+
+        public boolean fullPage() {
+            return fullPage;
+        }
+
+        private boolean mobile() {
+            return "mobile".equals(viewport);
+        }
+
+        private boolean networkIdle() {
+            return "networkidle".equals(waitMode);
+        }
+
+        private int width() {
+            return mobile() ? MOBILE_VIEWPORT_WIDTH : VIEWPORT_WIDTH;
+        }
+
+        private int height() {
+            return mobile() ? MOBILE_VIEWPORT_HEIGHT : VIEWPORT_HEIGHT;
+        }
+
+        private WaitUntilState waitUntilState() {
+            return networkIdle() ? WaitUntilState.NETWORKIDLE : WaitUntilState.DOMCONTENTLOADED;
+        }
     }
 
     public static class CaptureResult {
