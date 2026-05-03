@@ -1,6 +1,7 @@
 package com.bluefoxhost.services;
 
 import com.bluefoxhost.util.LogHelper;
+import io.github.cdimascio.dotenv.Dotenv;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
@@ -18,8 +19,10 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicReference;
@@ -33,6 +36,9 @@ public class ScreenshotService {
     private static final double NAVIGATION_TIMEOUT_MS = 15000.0;
     private static final double SCREENSHOT_TIMEOUT_MS = 20000.0;
     private static final String INSTALL_HINT = "Run `mvn exec:java -e -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args=\"install chromium\"`.";
+    private static final String DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+    private static final String DEFAULT_ACCEPT_LANGUAGE = "en-US,en;q=0.9";
+    private static final String DEFAULT_TIMEZONE = "America/Chicago";
     private static final Set<String> BLOCKED_HOSTS = new HashSet<>(Arrays.asList(
             "pornhub.com",
             "xvideos.com",
@@ -63,10 +69,17 @@ public class ScreenshotService {
     };
 
     private final Semaphore renderPermit = new Semaphore(1);
+    private final String userAgent;
+    private final String acceptLanguage;
+    private final String timezoneId;
     private Playwright playwright;
     private Browser browser;
 
     public ScreenshotService() {
+        Dotenv dotenv = Dotenv.load();
+        this.userAgent = dotenv.get("SCREENSHOT_USER_AGENT", DEFAULT_USER_AGENT);
+        this.acceptLanguage = dotenv.get("SCREENSHOT_ACCEPT_LANGUAGE", DEFAULT_ACCEPT_LANGUAGE);
+        this.timezoneId = dotenv.get("SCREENSHOT_TIMEZONE", DEFAULT_TIMEZONE);
         Runtime.getRuntime().addShutdownHook(new Thread(this::close));
     }
 
@@ -79,12 +92,19 @@ public class ScreenshotService {
             AtomicReference<Failure> blockedFailure = new AtomicReference<>();
             try (BrowserContext context = activeBrowser.newContext(new Browser.NewContextOptions()
                     .setViewportSize(VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
-                    .setDeviceScaleFactor(1))) {
+                    .setDeviceScaleFactor(1)
+                    .setIsMobile(false)
+                    .setHasTouch(false)
+                    .setLocale(primaryLocale())
+                    .setTimezoneId(timezoneId)
+                    .setUserAgent(userAgent)
+                    .setExtraHTTPHeaders(browserHeaders()))) {
                 context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
                 context.setDefaultTimeout(SCREENSHOT_TIMEOUT_MS);
                 context.route("**/*", route -> routeRequest(route, route.request(), blockedFailure));
 
                 Page page = context.newPage();
+                page.addInitScript("Object.defineProperty(navigator, 'webdriver', { get: () => undefined });");
                 page.navigate(url, new Page.NavigateOptions()
                         .setTimeout(NAVIGATION_TIMEOUT_MS)
                         .setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
@@ -153,6 +173,24 @@ public class ScreenshotService {
         } catch (Exception e) {
             throw new BrowserUnavailableException(e);
         }
+    }
+
+    private Map<String, String> browserHeaders() {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Accept-Language", acceptLanguage);
+        headers.put("Upgrade-Insecure-Requests", "1");
+        headers.put("Sec-CH-UA", "\"Chromium\";v=\"124\", \"Google Chrome\";v=\"124\", \"Not-A.Brand\";v=\"99\"");
+        headers.put("Sec-CH-UA-Mobile", "?0");
+        headers.put("Sec-CH-UA-Platform", "\"Windows\"");
+        return headers;
+    }
+
+    private String primaryLocale() {
+        int commaIndex = acceptLanguage.indexOf(',');
+        if (commaIndex > 0) {
+            return acceptLanguage.substring(0, commaIndex).trim();
+        }
+        return acceptLanguage.trim().isEmpty() ? "en-US" : acceptLanguage.trim();
     }
 
     private void routeRequest(Route route, Request request, AtomicReference<Failure> blockedFailure) {
