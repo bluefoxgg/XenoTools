@@ -57,6 +57,9 @@ public class Screenshot extends Command {
 
     @Override
     public void execute(SlashCommandInteractionEvent event) {
+        if (!requirePremiumNetwork(event)) {
+            return;
+        }
         String input = event.getOption("url").getAsString().trim();
         NormalizedUrl normalized = normalizeUrl(input);
         if (normalized.errorKey != null) {
@@ -69,14 +72,14 @@ public class Screenshot extends Command {
             return;
         }
 
-        if (!isPublicHost(normalized.host)) {
+        if (!isOwnerUser(event) && !isPublicHost(normalized.host)) {
             event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "screenshot.private_host")).build()).setEphemeral(true).queue();
             return;
         }
 
         event.deferReply().queue();
 
-        ScreenshotService.CaptureResult result = SCREENSHOT_SERVICE.capture(normalized.url);
+        ScreenshotService.CaptureResult result = SCREENSHOT_SERVICE.capture(normalized.url, isOwnerUser(event));
         if (!result.success()) {
             CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), failureMessage(event, result.failure()));
             event.getHook().editOriginalEmbeds(errorEmbed.build()).queue();

@@ -43,6 +43,9 @@ public class Whois extends Command {
 
     @Override
     public void execute(SlashCommandInteractionEvent event) {
+        if (!requirePremiumNetwork(event)) {
+            return;
+        }
         String input = event.getOption("domain").getAsString().trim();
         if (apiKey.trim().isEmpty()) {
             event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "whois.missing_token")).build()).setEphemeral(true).queue();

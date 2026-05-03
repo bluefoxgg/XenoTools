@@ -15,16 +15,15 @@ import com.bluefoxhost.commands.general.Ai;
 import com.bluefoxhost.commands.general.Currency;
 import com.bluefoxhost.commands.general.Health;
 import com.bluefoxhost.commands.general.Help;
-import com.bluefoxhost.commands.general.IP;
 import com.bluefoxhost.commands.general.Language;
 import com.bluefoxhost.commands.general.MCServer;
+import com.bluefoxhost.commands.general.Net;
 import com.bluefoxhost.commands.general.Ping;
 import com.bluefoxhost.commands.general.Remind;
 import com.bluefoxhost.commands.general.Screenshot;
 import com.bluefoxhost.commands.general.ServerInfo;
 import com.bluefoxhost.commands.general.Stats;
 import com.bluefoxhost.commands.general.UserInfo;
-import com.bluefoxhost.commands.general.Whois;
 import com.bluefoxhost.events.ConfigInteractions;
 import com.bluefoxhost.events.GuildJoin;
 import com.bluefoxhost.events.GuildLeave;
@@ -79,8 +78,8 @@ public class XenoTools {
             new Health(),
             new Ai(),
             new Currency(),
-            new IP(),
             new Language(),
+            new Net(),
             new Ping(),
             new Screenshot(),
             new ServerInfo(),
@@ -90,7 +89,6 @@ public class XenoTools {
             new Reload(),
             new Ownership(),
             new UserInfo(),
-            new Whois(),
             new Help(),
             new MCServer(),
             new Remind(),

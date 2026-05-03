@@ -48,13 +48,16 @@ public class IP extends Command {
 
     @Override
     public void execute(SlashCommandInteractionEvent event) {
+        if (!requirePremiumNetwork(event)) {
+            return;
+        }
         String input = event.getOption("target").getAsString().trim();
         if (ipInfoToken.trim().isEmpty()) {
             event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "ip_lookup.missing_token")).build()).setEphemeral(true).queue();
             return;
         }
 
-        Target target = resolveTarget(input);
+        Target target = resolveTarget(input, isOwnerUser(event));
         if (target.errorKey != null) {
             event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, target.errorKey, input)).build()).setEphemeral(true).queue();
             return;
@@ -92,7 +95,7 @@ public class IP extends Command {
         event.getHook().editOriginalEmbeds(embedBuilder.build()).queue();
     }
 
-    private Target resolveTarget(String input) {
+    private Target resolveTarget(String input, boolean allowPrivate) {
         if (input.isEmpty()) {
             return Target.error("ip_lookup.invalid_target");
         }
@@ -102,7 +105,7 @@ public class IP extends Command {
             if (address == null) {
                 return Target.error("ip_lookup.invalid_target");
             }
-            if (!isPublicAddress(address)) {
+            if (!allowPrivate && !isPublicAddress(address)) {
                 return Target.error("ip_lookup.private_address");
             }
             return Target.ip(input, address.getHostAddress());
@@ -121,7 +124,7 @@ public class IP extends Command {
         try {
             InetAddress[] addresses = InetAddress.getAllByName(host);
             for (InetAddress address : addresses) {
-                if (isPublicAddress(address)) {
+                if (allowPrivate || isPublicAddress(address)) {
                     String ip = address.getHostAddress();
                     long now = System.currentTimeMillis();
                     database().setLookupCacheEntry(DNS_CACHE_TYPE, host, ip, now, now + DNS_CACHE_MILLIS);

@@ -7,6 +7,8 @@ import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.AiService;
 import com.bluefoxhost.util.I18n;
+import com.bluefoxhost.util.CustomEmbedBuilder;
+import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
@@ -17,6 +19,9 @@ import net.dv8tion.jda.api.interactions.commands.build.Commands;
 public abstract class Command extends ListenerAdapter {
 
     private final CommandData commandData;
+    private static final Dotenv DOTENV = Dotenv.load();
+    private static final String OWNER_USER_ID = DOTENV.get("OWNER_USER_ID", "");
+    private static final String BOT_OWNER_ID = DOTENV.get("BOT_OWNER_ID", "");
 
     protected Command(CommandData commandData) {
         this.commandData = commandData;
@@ -61,6 +66,28 @@ public abstract class Command extends ListenerAdapter {
 
     protected AiService ai() {
         return AppContextHolder.get().aiService();
+    }
+
+    protected boolean isOwnerUser(SlashCommandInteractionEvent event) {
+        if (event == null || event.getUser() == null) {
+            return false;
+        }
+        String userId = event.getUser().getId();
+        return (!OWNER_USER_ID.trim().isEmpty() && OWNER_USER_ID.equals(userId))
+                || (!BOT_OWNER_ID.trim().isEmpty() && BOT_OWNER_ID.equals(userId));
+    }
+
+    protected boolean requirePremiumNetwork(SlashCommandInteractionEvent event) {
+        if (isOwnerUser(event)) {
+            return true;
+        }
+        if (event.getGuild() != null && database().isGuildPremium(event.getGuild())) {
+            return true;
+        }
+        event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "premium.required_network")).build())
+                .setEphemeral(true)
+                .queue();
+        return false;
     }
 
     public abstract void execute(SlashCommandInteractionEvent event);

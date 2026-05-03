@@ -84,6 +84,10 @@ public class ScreenshotService {
     }
 
     public CaptureResult capture(String url) {
+        return capture(url, false);
+    }
+
+    public CaptureResult capture(String url, boolean allowPrivate) {
         boolean acquired = false;
         try {
             renderPermit.acquire();
@@ -101,7 +105,7 @@ public class ScreenshotService {
                     .setExtraHTTPHeaders(browserHeaders()))) {
                 context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
                 context.setDefaultTimeout(SCREENSHOT_TIMEOUT_MS);
-                context.route("**/*", route -> routeRequest(route, route.request(), blockedFailure));
+                context.route("**/*", route -> routeRequest(route, route.request(), blockedFailure, allowPrivate));
 
                 Page page = context.newPage();
                 page.addInitScript("Object.defineProperty(navigator, 'webdriver', { get: () => undefined });");
@@ -114,7 +118,7 @@ public class ScreenshotService {
                 }
 
                 String finalUrl = page.url();
-                Failure finalFailure = validateHost(host(finalUrl));
+                Failure finalFailure = validateHost(host(finalUrl), allowPrivate);
                 if (finalFailure != null) {
                     return CaptureResult.failure(finalFailure);
                 }
@@ -193,8 +197,8 @@ public class ScreenshotService {
         return acceptLanguage.trim().isEmpty() ? "en-US" : acceptLanguage.trim();
     }
 
-    private void routeRequest(Route route, Request request, AtomicReference<Failure> blockedFailure) {
-        Failure failure = validateHost(host(request.url()));
+    private void routeRequest(Route route, Request request, AtomicReference<Failure> blockedFailure, boolean allowPrivate) {
+        Failure failure = validateHost(host(request.url()), allowPrivate);
         if (failure != null) {
             blockedFailure.compareAndSet(null, failure);
             route.abort();
@@ -203,14 +207,14 @@ public class ScreenshotService {
         route.resume();
     }
 
-    private Failure validateHost(String host) {
+    private Failure validateHost(String host, boolean allowPrivate) {
         if (host == null) {
             return Failure.PRIVATE_HOST;
         }
         if (isBlockedAdultHost(host)) {
             return Failure.BLOCKED_SITE;
         }
-        if (!isPublicHost(host)) {
+        if (!allowPrivate && !isPublicHost(host)) {
             return Failure.PRIVATE_HOST;
         }
         return null;
