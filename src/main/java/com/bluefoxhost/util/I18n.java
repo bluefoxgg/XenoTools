@@ -32,7 +32,7 @@ public final class I18n {
         en.put("ping.value", "{0} ms");
         en.put("ping.target_title", "Ping");
         en.put("ping.target_desc", "**Target**: {0}\n**Result**:\n{1}");
-        en.put("ping.invalid_target", "`{0}` is not a valid IP address.");
+        en.put("ping.invalid_target", "`{0}` is not a valid IP address, domain, or subdomain.");
         en.put("ping.private_target", "Use a public IP address.");
         en.put("ping.target_failed", "Failed to ping `{0}`.\n{1}");
         en.put("screenshot.title", "Website Screenshot");
@@ -302,7 +302,7 @@ public final class I18n {
         es.put("ping.value", "{0} ms");
         es.put("ping.target_title", "Ping");
         es.put("ping.target_desc", "**Objetivo**: {0}\n**Resultado**:\n{1}");
-        es.put("ping.invalid_target", "`{0}` no es una direccion IP valida.");
+        es.put("ping.invalid_target", "`{0}` no es una direccion IP, dominio o subdominio valido.");
         es.put("ping.private_target", "Usa una direccion IP publica.");
         es.put("ping.target_failed", "No se pudo hacer ping a `{0}`.\n{1}");
         es.put("screenshot.title", "Captura de Sitio Web");
