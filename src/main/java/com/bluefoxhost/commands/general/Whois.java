@@ -157,7 +157,7 @@ public class Whois extends Command {
         }
 
         CachedValue<String> fetched = requestWhois(domain);
-        if (fetched != null && !new JSONObject(fetched.value).has("ErrorMessage")) {
+        if (fetched != null && !isErrorResponse(fetched.value)) {
             database().setLookupCacheEntry(WHOIS_CACHE_TYPE, domain, fetched.value, fetched.cachedAtMillis, fetched.expiresAtMillis);
         }
         return fetched;
@@ -189,6 +189,17 @@ public class Whois extends Command {
             return tr(event, "cache.miss", discordTimestamp(value.cachedAtMillis), discordTimestamp(value.expiresAtMillis));
         }
         return tr(event, "cache.hit", discordTimestamp(value.cachedAtMillis), discordTimestamp(value.expiresAtMillis));
+    }
+
+    private boolean isErrorResponse(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return true;
+        }
+        try {
+            return new JSONObject(value).has("ErrorMessage");
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     private String discordTimestamp(long epochMillis) {
