@@ -1,6 +1,7 @@
 package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
+import com.bluefoxhost.models.LookupCacheEntry;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
@@ -19,10 +20,7 @@ import java.io.IOException;
 import java.net.IDN;
 import java.net.URI;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -32,8 +30,7 @@ public class Whois extends Command {
     private static final OkHttpClient HTTP_CLIENT = new OkHttpClient();
     private static final Pattern DOMAIN_PATTERN = Pattern.compile("(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?");
     private static final long WHOIS_CACHE_MILLIS = Duration.ofHours(24).toMillis();
-    private static final int MAX_CACHE_ENTRIES = 1000;
-    private static final Map<String, CacheEntry<String>> WHOIS_CACHE = new ConcurrentHashMap<>();
+    private static final String WHOIS_CACHE_TYPE = "whois";
 
     private final String apiKey;
 
@@ -154,23 +151,16 @@ public class Whois extends Command {
     }
 
     private CachedValue<String> fetchWhois(String domain) {
-        CacheEntry<String> cached = validEntry(WHOIS_CACHE.get(domain));
+        LookupCacheEntry cached = database().getLookupCacheEntry(WHOIS_CACHE_TYPE, domain);
         if (cached != null) {
-            return new CachedValue<>(cached.value, true, cached.expiresAtMillis);
+            return new CachedValue<>(cached.getValue(), true, cached.getCachedAt(), cached.getExpiresAt());
         }
 
-        synchronized (WHOIS_CACHE) {
-            cached = validEntry(WHOIS_CACHE.get(domain));
-            if (cached != null) {
-                return new CachedValue<>(cached.value, true, cached.expiresAtMillis);
-            }
-
-            CachedValue<String> fetched = requestWhois(domain);
-            if (fetched != null && !new JSONObject(fetched.value).has("ErrorMessage")) {
-                putCache(WHOIS_CACHE, domain, fetched.value, fetched.expiresAtMillis);
-            }
-            return fetched;
+        CachedValue<String> fetched = requestWhois(domain);
+        if (fetched != null && !new JSONObject(fetched.value).has("ErrorMessage")) {
+            database().setLookupCacheEntry(WHOIS_CACHE_TYPE, domain, fetched.value, fetched.cachedAtMillis, fetched.expiresAtMillis);
         }
+        return fetched;
     }
 
     private CachedValue<String> requestWhois(String domain) {
@@ -186,37 +176,23 @@ public class Whois extends Command {
             if (!response.isSuccessful()) throw new IOException("Unexpected code " + response);
             ResponseBody body = response.body();
             if (body == null) throw new IOException("Empty response body");
-            return new CachedValue<>(body.string(), false, System.currentTimeMillis() + WHOIS_CACHE_MILLIS);
+            long now = System.currentTimeMillis();
+            return new CachedValue<>(body.string(), false, now, now + WHOIS_CACHE_MILLIS);
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to fetch WHOIS information for " + domain, e);
             return null;
         }
     }
 
-    private CacheEntry<String> validEntry(CacheEntry<String> entry) {
-        if (entry == null) {
-            return null;
-        }
-        if (entry.expiresAtMillis <= System.currentTimeMillis()) {
-            return null;
-        }
-        return entry;
-    }
-
-    private void putCache(Map<String, CacheEntry<String>> cache, String key, String value, long expiresAtMillis) {
-        if (cache.size() >= MAX_CACHE_ENTRIES) {
-            long now = System.currentTimeMillis();
-            cache.entrySet().removeIf(entry -> entry.getValue().expiresAtMillis <= now);
-            if (cache.size() >= MAX_CACHE_ENTRIES) {
-                cache.clear();
-            }
-        }
-        cache.put(key, new CacheEntry<>(value, expiresAtMillis));
-    }
-
     private String cacheLabel(SlashCommandInteractionEvent event, CachedValue<String> value) {
-        String state = value.cached ? tr(event, "cache.hit") : tr(event, "cache.miss");
-        return tr(event, "cache.label", state, Instant.ofEpochMilli(value.expiresAtMillis).toString());
+        if (!value.cached) {
+            return tr(event, "cache.miss", discordTimestamp(value.cachedAtMillis), discordTimestamp(value.expiresAtMillis));
+        }
+        return tr(event, "cache.hit", discordTimestamp(value.cachedAtMillis), discordTimestamp(value.expiresAtMillis));
+    }
+
+    private String discordTimestamp(long epochMillis) {
+        return "<t:" + (epochMillis / 1000L) + ":R>";
     }
 
     private JSONObject firstObject(JSONObject first, JSONObject second) {
@@ -288,24 +264,16 @@ public class Whois extends Command {
         return value.substring(0, maxLength - 3) + "...";
     }
 
-    private static class CacheEntry<T> {
-        private final T value;
-        private final long expiresAtMillis;
-
-        private CacheEntry(T value, long expiresAtMillis) {
-            this.value = value;
-            this.expiresAtMillis = expiresAtMillis;
-        }
-    }
-
     private static class CachedValue<T> {
         private final T value;
         private final boolean cached;
+        private final long cachedAtMillis;
         private final long expiresAtMillis;
 
-        private CachedValue(T value, boolean cached, long expiresAtMillis) {
+        private CachedValue(T value, boolean cached, long cachedAtMillis, long expiresAtMillis) {
             this.value = value;
             this.cached = cached;
+            this.cachedAtMillis = cachedAtMillis;
             this.expiresAtMillis = expiresAtMillis;
         }
     }

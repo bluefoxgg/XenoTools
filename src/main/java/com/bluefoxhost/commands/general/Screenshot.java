@@ -1,11 +1,12 @@
 package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
+import com.bluefoxhost.services.ScreenshotService;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
-import okhttp3.HttpUrl;
+import net.dv8tion.jda.api.utils.FileUpload;
 
 import java.net.IDN;
 import java.net.InetAddress;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public class Screenshot extends Command {
+    private static final ScreenshotService SCREENSHOT_SERVICE = new ScreenshotService();
     private static final Pattern DOMAIN_PATTERN = Pattern.compile("(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?");
     private static final Pattern IP_LITERAL_PATTERN = Pattern.compile("[0-9A-Fa-f:.]+");
     private static final Set<String> BLOCKED_HOSTS = new HashSet<>(Arrays.asList(
@@ -72,12 +74,23 @@ public class Screenshot extends Command {
             return;
         }
 
-        String screenshotUrl = screenshotUrl(normalized.url);
+        event.deferReply().queue();
+
+        ScreenshotService.CaptureResult result = SCREENSHOT_SERVICE.capture(normalized.url);
+        if (!result.success()) {
+            CustomEmbedBuilder errorEmbed = CustomEmbedBuilder.error(tr(event, "common.error"), failureMessage(event, result.failure()));
+            event.getHook().editOriginalEmbeds(errorEmbed.build()).queue();
+            return;
+        }
+
         CustomEmbedBuilder embedBuilder = new CustomEmbedBuilder()
                 .setTitle(tr(event, "screenshot.title"))
                 .setDescription(tr(event, "screenshot.desc", normalized.url))
-                .setImage(screenshotUrl);
-        event.replyEmbeds(embedBuilder.build()).queue();
+                .setImage("attachment://screenshot.png");
+        event.getHook()
+                .editOriginalEmbeds(embedBuilder.build())
+                .setFiles(FileUpload.fromData(result.bytes(), "screenshot.png"))
+                .queue();
     }
 
     private NormalizedUrl normalizeUrl(String input) {
@@ -180,12 +193,20 @@ public class Screenshot extends Command {
                 && !address.isMulticastAddress();
     }
 
-    private String screenshotUrl(String url) {
-        return HttpUrl.parse("https://image.thum.io/get/width/1200/crop/900/noanimate/png/")
-                .newBuilder()
-                .addQueryParameter("url", url)
-                .build()
-                .toString();
+    private String failureMessage(SlashCommandInteractionEvent event, ScreenshotService.Failure failure) {
+        if (failure == ScreenshotService.Failure.BLOCKED_SITE) {
+            return tr(event, "screenshot.blocked");
+        }
+        if (failure == ScreenshotService.Failure.PRIVATE_HOST) {
+            return tr(event, "screenshot.private_host");
+        }
+        if (failure == ScreenshotService.Failure.TIMEOUT) {
+            return tr(event, "screenshot.timeout");
+        }
+        if (failure == ScreenshotService.Failure.BROWSER_UNAVAILABLE) {
+            return tr(event, "screenshot.browser_unavailable");
+        }
+        return tr(event, "screenshot.failed");
     }
 
     private static class NormalizedUrl {

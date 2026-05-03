@@ -163,6 +163,8 @@ public class XenoTools {
         databaseService.createCounterUpdateQueueTable();
         databaseService.createRemindersTable();
         databaseService.createBotLogsTable();
+        databaseService.createLookupCacheTable();
+        databaseService.pruneExpiredLookupCacheEntries();
         databaseService.cacheBannedGuilds();
         logger.info("Database tables ensured and caches loaded");
         return databaseService;

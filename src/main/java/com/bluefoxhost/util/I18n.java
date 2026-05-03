@@ -17,9 +17,8 @@ public final class I18n {
         en.put("common.success", "Success");
         en.put("common.none", "None");
         en.put("common.unknown", "Unknown");
-        en.put("cache.hit", "Hit");
-        en.put("cache.miss", "Miss");
-        en.put("cache.label", "{0}, expires {1}");
+        en.put("cache.hit", "Hit. Cached {0}; expires {1}.");
+        en.put("cache.miss", "Miss. Fresh lookup cached {0}; expires {1}.");
         en.put("error.guild_only", "This command can only be used in a server.");
         en.put("error.no_permission_admin", "You must have Administrator permissions to use this command.");
         en.put("error.bot_manage_messages", "I need the 'Manage Messages' permission in this channel to delete messages.");
@@ -42,6 +41,9 @@ public final class I18n {
         en.put("screenshot.invalid_scheme", "Only `http` and `https` URLs can be screenshotted.");
         en.put("screenshot.private_host", "Only public websites can be screenshotted.");
         en.put("screenshot.blocked", "That website cannot be screenshotted.");
+        en.put("screenshot.timeout", "The page took too long to render.");
+        en.put("screenshot.browser_unavailable", "Chromium is not available for local screenshots. Run `mvn exec:java -e -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args=\"install chromium\"` on the bot host.");
+        en.put("screenshot.failed", "Failed to capture the screenshot.");
         en.put("ai.title", "AI Response");
         en.put("ai.model", "Model");
         en.put("ai.tokens", "Tokens (in/out)");
@@ -285,9 +287,8 @@ public final class I18n {
         es.put("common.success", "Exito");
         es.put("common.none", "Ninguno");
         es.put("common.unknown", "Desconocido");
-        es.put("cache.hit", "Acierto");
-        es.put("cache.miss", "Nuevo");
-        es.put("cache.label", "{0}, expira {1}");
+        es.put("cache.hit", "Acierto. Cacheado {0}; expira {1}.");
+        es.put("cache.miss", "Nuevo. Consulta reciente cacheada {0}; expira {1}.");
         es.put("error.guild_only", "Este comando solo se puede usar en un servidor.");
         es.put("error.no_permission_admin", "Debes tener permisos de Administrador para usar este comando.");
         es.put("error.bot_manage_messages", "Necesito el permiso 'Manage Messages' en este canal para borrar mensajes.");
@@ -310,6 +311,9 @@ public final class I18n {
         es.put("screenshot.invalid_scheme", "Solo se pueden capturar URLs `http` y `https`.");
         es.put("screenshot.private_host", "Solo se pueden capturar sitios web publicos.");
         es.put("screenshot.blocked", "No se puede capturar ese sitio web.");
+        es.put("screenshot.timeout", "La pagina tardo demasiado en renderizar.");
+        es.put("screenshot.browser_unavailable", "Chromium no esta disponible para capturas locales. Ejecuta `mvn exec:java -e -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args=\"install chromium\"` en el host del bot.");
+        es.put("screenshot.failed", "No se pudo capturar la imagen.");
         es.put("ai.title", "Respuesta de IA");
         es.put("ai.model", "Modelo");
         es.put("ai.tokens", "Tokens (in/out)");

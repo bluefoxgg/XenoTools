@@ -3,6 +3,7 @@ package com.bluefoxhost.services;
 import com.bluefoxhost.models.Counter;
 import com.bluefoxhost.models.CounterUpdateJob;
 import com.bluefoxhost.models.GuildMessageConfig;
+import com.bluefoxhost.models.LookupCacheEntry;
 import com.bluefoxhost.models.BotLog;
 import com.bluefoxhost.models.Reminder;
 import com.bluefoxhost.services.db.BotLogRepository;
@@ -10,6 +11,7 @@ import com.bluefoxhost.services.db.CounterRepository;
 import com.bluefoxhost.services.db.CounterUpdateQueueRepository;
 import com.bluefoxhost.services.db.GuildMessageConfigRepository;
 import com.bluefoxhost.services.db.GuildRepository;
+import com.bluefoxhost.services.db.LookupCacheRepository;
 import com.bluefoxhost.services.db.ReminderRepository;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
@@ -34,6 +36,7 @@ public class DatabaseService {
     private final CounterRepository counterRepository;
     private final CounterUpdateQueueRepository counterUpdateQueueRepository;
     private final ReminderRepository reminderRepository;
+    private final LookupCacheRepository lookupCacheRepository;
     private final Map<String, Boolean> bannedGuilds = new ConcurrentHashMap<>();
 
     public DatabaseService(String url, String username, String password) throws SQLException, ClassNotFoundException {
@@ -45,6 +48,7 @@ public class DatabaseService {
         this.counterRepository = new CounterRepository(connection);
         this.counterUpdateQueueRepository = new CounterUpdateQueueRepository(connection);
         this.reminderRepository = new ReminderRepository(connection);
+        this.lookupCacheRepository = new LookupCacheRepository(connection);
         LOGGER.info("Connected to MySQL database");
     }
 
@@ -70,6 +74,28 @@ public class DatabaseService {
 
     public void createBotLogsTable() {
         botLogRepository.createTable();
+    }
+
+    public void createLookupCacheTable() {
+        lookupCacheRepository.createTable();
+    }
+
+    public LookupCacheEntry getLookupCacheEntry(String cacheType, String cacheKey) {
+        if (cacheType == null || cacheKey == null) {
+            return null;
+        }
+        return lookupCacheRepository.findValid(cacheType, cacheKey, System.currentTimeMillis());
+    }
+
+    public void setLookupCacheEntry(String cacheType, String cacheKey, String value, long cachedAt, long expiresAt) {
+        if (cacheType == null || cacheKey == null || value == null || cachedAt <= 0L || expiresAt <= cachedAt) {
+            return;
+        }
+        lookupCacheRepository.upsert(cacheType, cacheKey, value, cachedAt, expiresAt);
+    }
+
+    public int pruneExpiredLookupCacheEntries() {
+        return lookupCacheRepository.deleteExpired(System.currentTimeMillis());
     }
 
     public long createBotLog(long createdAt, String level, String logger, String message, String thrown, String context) {

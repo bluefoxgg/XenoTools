@@ -14,6 +14,14 @@ An open-source Discord bot developed using Java and JDA. A versatile tool for en
 
 1. ...
 
+### Local screenshots
+
+The `/screenshot` command uses Playwright-managed Chromium. Install the browser binary on the bot host after dependencies are available:
+
+```bash
+mvn exec:java -e -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args="install chromium"
+```
+
 ## Usage
 
 - ...

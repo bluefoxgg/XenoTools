@@ -1,6 +1,7 @@
 package com.bluefoxhost.commands.general;
 
 import com.bluefoxhost.commands.Command;
+import com.bluefoxhost.models.LookupCacheEntry;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import com.bluefoxhost.util.LogHelper;
 import io.github.cdimascio.dotenv.Dotenv;
@@ -21,10 +22,7 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -36,9 +34,8 @@ public class IP extends Command {
     private static final Pattern DOMAIN_PATTERN = Pattern.compile("(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?");
     private static final long DNS_CACHE_MILLIS = Duration.ofMinutes(10).toMillis();
     private static final long IPINFO_CACHE_MILLIS = Duration.ofHours(6).toMillis();
-    private static final int MAX_CACHE_ENTRIES = 1000;
-    private static final Map<String, CacheEntry<String>> DNS_CACHE = new ConcurrentHashMap<>();
-    private static final Map<String, CacheEntry<String>> IPINFO_CACHE = new ConcurrentHashMap<>();
+    private static final String DNS_CACHE_TYPE = "ip_dns";
+    private static final String IPINFO_CACHE_TYPE = "ipinfo";
 
     private final String ipInfoToken;
 
@@ -116,30 +113,25 @@ public class IP extends Command {
             return Target.error("ip_lookup.invalid_target");
         }
 
-        CacheEntry<String> cached = validEntry(DNS_CACHE.get(host));
+        LookupCacheEntry cached = database().getLookupCacheEntry(DNS_CACHE_TYPE, host);
         if (cached != null) {
-            return Target.host(input, host, cached.value);
+            return Target.host(input, host, cached.getValue());
         }
 
-        synchronized (DNS_CACHE) {
-            cached = validEntry(DNS_CACHE.get(host));
-            if (cached != null) {
-                return Target.host(input, host, cached.value);
-            }
-            try {
-                InetAddress[] addresses = InetAddress.getAllByName(host);
-                for (InetAddress address : addresses) {
-                    if (isPublicAddress(address)) {
-                        String ip = address.getHostAddress();
-                        putCache(DNS_CACHE, host, ip, System.currentTimeMillis() + DNS_CACHE_MILLIS);
-                        return Target.host(input, host, ip);
-                    }
+        try {
+            InetAddress[] addresses = InetAddress.getAllByName(host);
+            for (InetAddress address : addresses) {
+                if (isPublicAddress(address)) {
+                    String ip = address.getHostAddress();
+                    long now = System.currentTimeMillis();
+                    database().setLookupCacheEntry(DNS_CACHE_TYPE, host, ip, now, now + DNS_CACHE_MILLIS);
+                    return Target.host(input, host, ip);
                 }
-                return Target.error("ip_lookup.no_public_dns");
-            } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Failed to resolve host for IP lookup: " + host, e);
-                return Target.error("ip_lookup.dns_failed");
             }
+            return Target.error("ip_lookup.no_public_dns");
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Failed to resolve host for IP lookup: " + host, e);
+            return Target.error("ip_lookup.dns_failed");
         }
     }
 
@@ -209,23 +201,16 @@ public class IP extends Command {
     }
 
     private CachedValue<String> fetchIPInfo(String ip) {
-        CacheEntry<String> cached = validEntry(IPINFO_CACHE.get(ip));
+        LookupCacheEntry cached = database().getLookupCacheEntry(IPINFO_CACHE_TYPE, ip);
         if (cached != null) {
-            return new CachedValue<>(cached.value, true, cached.expiresAtMillis);
+            return new CachedValue<>(cached.getValue(), true, cached.getCachedAt(), cached.getExpiresAt());
         }
 
-        synchronized (IPINFO_CACHE) {
-            cached = validEntry(IPINFO_CACHE.get(ip));
-            if (cached != null) {
-                return new CachedValue<>(cached.value, true, cached.expiresAtMillis);
-            }
-
-            CachedValue<String> fetched = requestIPInfo(ip);
-            if (fetched != null) {
-                putCache(IPINFO_CACHE, ip, fetched.value, fetched.expiresAtMillis);
-            }
-            return fetched;
+        CachedValue<String> fetched = requestIPInfo(ip);
+        if (fetched != null) {
+            database().setLookupCacheEntry(IPINFO_CACHE_TYPE, ip, fetched.value, fetched.cachedAtMillis, fetched.expiresAtMillis);
         }
+        return fetched;
     }
 
     private CachedValue<String> requestIPInfo(String ip) {
@@ -240,57 +225,35 @@ public class IP extends Command {
             if (!response.isSuccessful()) throw new IOException("Unexpected code " + response);
             ResponseBody body = response.body();
             if (body == null) throw new IOException("Empty response body");
-            return new CachedValue<>(body.string(), false, System.currentTimeMillis() + IPINFO_CACHE_MILLIS);
+            long now = System.currentTimeMillis();
+            return new CachedValue<>(body.string(), false, now, now + IPINFO_CACHE_MILLIS);
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to fetch IP information for " + ip, e);
             return null;
         }
     }
 
-    private CacheEntry<String> validEntry(CacheEntry<String> entry) {
-        if (entry == null) {
-            return null;
-        }
-        if (entry.expiresAtMillis <= System.currentTimeMillis()) {
-            return null;
-        }
-        return entry;
-    }
-
-    private void putCache(Map<String, CacheEntry<String>> cache, String key, String value, long expiresAtMillis) {
-        if (cache.size() >= MAX_CACHE_ENTRIES) {
-            long now = System.currentTimeMillis();
-            cache.entrySet().removeIf(entry -> entry.getValue().expiresAtMillis <= now);
-            if (cache.size() >= MAX_CACHE_ENTRIES) {
-                cache.clear();
-            }
-        }
-        cache.put(key, new CacheEntry<>(value, expiresAtMillis));
-    }
-
     private String cacheLabel(SlashCommandInteractionEvent event, CachedValue<String> value) {
-        String state = value.cached ? tr(event, "cache.hit") : tr(event, "cache.miss");
-        return tr(event, "cache.label", state, Instant.ofEpochMilli(value.expiresAtMillis).toString());
+        if (!value.cached) {
+            return tr(event, "cache.miss", discordTimestamp(value.cachedAtMillis), discordTimestamp(value.expiresAtMillis));
+        }
+        return tr(event, "cache.hit", discordTimestamp(value.cachedAtMillis), discordTimestamp(value.expiresAtMillis));
     }
 
-    private static class CacheEntry<T> {
-        private final T value;
-        private final long expiresAtMillis;
-
-        private CacheEntry(T value, long expiresAtMillis) {
-            this.value = value;
-            this.expiresAtMillis = expiresAtMillis;
-        }
+    private String discordTimestamp(long epochMillis) {
+        return "<t:" + (epochMillis / 1000L) + ":R>";
     }
 
     private static class CachedValue<T> {
         private final T value;
         private final boolean cached;
+        private final long cachedAtMillis;
         private final long expiresAtMillis;
 
-        private CachedValue(T value, boolean cached, long expiresAtMillis) {
+        private CachedValue(T value, boolean cached, long cachedAtMillis, long expiresAtMillis) {
             this.value = value;
             this.cached = cached;
+            this.cachedAtMillis = cachedAtMillis;
             this.expiresAtMillis = expiresAtMillis;
         }
     }
