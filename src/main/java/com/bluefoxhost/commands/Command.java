@@ -6,6 +6,7 @@ import com.bluefoxhost.services.CounterService;
 import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.AiService;
+import com.bluefoxhost.services.WatchService;
 import com.bluefoxhost.util.I18n;
 import com.bluefoxhost.util.CustomEmbedBuilder;
 import io.github.cdimascio.dotenv.Dotenv;
@@ -68,6 +69,10 @@ public abstract class Command extends ListenerAdapter {
         return AppContextHolder.get().aiService();
     }
 
+    protected WatchService watches() {
+        return AppContextHolder.get().watchService();
+    }
+
     protected boolean isOwnerUser(SlashCommandInteractionEvent event) {
         if (event == null || event.getUser() == null) {
             return false;
@@ -78,13 +83,21 @@ public abstract class Command extends ListenerAdapter {
     }
 
     protected boolean requirePremiumNetwork(SlashCommandInteractionEvent event) {
+        return requirePremium(event, "premium.required_network");
+    }
+
+    protected boolean requirePremiumFeature(SlashCommandInteractionEvent event) {
+        return requirePremium(event, "premium.required_feature");
+    }
+
+    private boolean requirePremium(SlashCommandInteractionEvent event, String messageKey) {
         if (isOwnerUser(event)) {
             return true;
         }
         if (event.getGuild() != null && database().isGuildPremium(event.getGuild())) {
             return true;
         }
-        event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "premium.required_network")).build())
+        event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, messageKey)).build())
                 .setEphemeral(true)
                 .queue();
         return false;

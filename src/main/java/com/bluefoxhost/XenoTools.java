@@ -12,18 +12,24 @@ import com.bluefoxhost.commands.admin.Purge;
 import com.bluefoxhost.commands.admin.Reload;
 import com.bluefoxhost.commands.general.About;
 import com.bluefoxhost.commands.general.Ai;
+import com.bluefoxhost.commands.general.Base64;
+import com.bluefoxhost.commands.general.Color;
 import com.bluefoxhost.commands.general.Currency;
+import com.bluefoxhost.commands.general.Hash;
 import com.bluefoxhost.commands.general.Health;
 import com.bluefoxhost.commands.general.Help;
 import com.bluefoxhost.commands.general.Language;
 import com.bluefoxhost.commands.general.MCServer;
 import com.bluefoxhost.commands.general.Net;
+import com.bluefoxhost.commands.general.Password;
 import com.bluefoxhost.commands.general.Ping;
 import com.bluefoxhost.commands.general.Remind;
 import com.bluefoxhost.commands.general.Screenshot;
 import com.bluefoxhost.commands.general.ServerInfo;
+import com.bluefoxhost.commands.general.Snowflake;
 import com.bluefoxhost.commands.general.Stats;
 import com.bluefoxhost.commands.general.UserInfo;
+import com.bluefoxhost.commands.general.Watch;
 import com.bluefoxhost.events.ConfigInteractions;
 import com.bluefoxhost.events.GuildJoin;
 import com.bluefoxhost.events.GuildLeave;
@@ -39,6 +45,7 @@ import com.bluefoxhost.services.DatabaseService;
 import com.bluefoxhost.services.OwnerAlertService;
 import com.bluefoxhost.services.PresenceService;
 import com.bluefoxhost.services.PremiumService;
+import com.bluefoxhost.services.WatchService;
 import com.bluefoxhost.util.LogHelper;
 import com.bluefoxhost.util.DatabaseLogHandler;
 import com.bluefoxhost.util.OwnerAlertLogHandler;
@@ -77,9 +84,15 @@ public class XenoTools {
             new About(),
             new Health(),
             new Ai(),
+            new Base64(),
+            new Hash(),
+            new Color(),
+            new Password(),
+            new Snowflake(),
             new Currency(),
             new Language(),
             new Net(),
+            new Watch(),
             new Ping(),
             new Screenshot(),
             new ServerInfo(),
@@ -118,8 +131,9 @@ public class XenoTools {
         PresenceService presenceService = new PresenceService(databaseService);
         CounterService counterService = new CounterService(databaseService);
         AiService aiService = new AiService();
+        WatchService watchService = new WatchService(databaseService);
         PremiumService premiumService = new PremiumService(databaseService);
-        AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService, aiService));
+        AppContextHolder.initialize(new AppContext(databaseService, commandRegistry, counterService, presenceService, aiService, watchService));
         LogHelper.attachOwnerAlerts(new OwnerAlertLogHandler());
 
         JDABuilder builder = createBuilder(token);
@@ -131,6 +145,7 @@ public class XenoTools {
         logger.info("Discord connected as " + jda.getSelfUser().getAsTag() + " (" + jda.getSelfUser().getId() + ")");
         logger.info("Guilds loaded: " + jda.getGuilds().size());
         premiumService.initialize();
+        watchService.initialize(jda);
         presenceService.initialize(jda);
         counterService.initialize(jda);
         Remind.initializeScheduler(jda, databaseService);
@@ -163,6 +178,7 @@ public class XenoTools {
         databaseService.createBotLogsTable();
         databaseService.createLookupCacheTable();
         databaseService.createScreenshotTargetsTable();
+        databaseService.createWatchesTable();
         databaseService.pruneExpiredLookupCacheEntries();
         databaseService.cacheBannedGuilds();
         logger.info("Database tables ensured and caches loaded");

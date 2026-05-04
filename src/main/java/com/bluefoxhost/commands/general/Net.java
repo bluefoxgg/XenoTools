@@ -3,6 +3,7 @@ package com.bluefoxhost.commands.general;
 import com.bluefoxhost.commands.Command;
 import com.bluefoxhost.models.LookupCacheEntry;
 import com.bluefoxhost.util.CustomEmbedBuilder;
+import io.github.cdimascio.dotenv.Dotenv;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
@@ -22,19 +23,38 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 public class Net extends Command {
     private static final Pattern IP_LITERAL_PATTERN = Pattern.compile("[0-9A-Fa-f:.]+");
     private static final Pattern DOMAIN_PATTERN = Pattern.compile("(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?");
     private static final String DNS_CACHE_TYPE = "ip_dns";
     private static final long DNS_CACHE_MILLIS = TimeUnit.MINUTES.toMillis(10);
+    private static final int HTTP_TIMEOUT_SECONDS = 8;
+    private static final int MAX_REDIRECTS = 10;
+    private static final Dotenv DOTENV = Dotenv.load();
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .connectTimeout(java.time.Duration.ofSeconds(HTTP_TIMEOUT_SECONDS))
+            .build();
 
     private final IP ip = new IP();
     private final Whois whois = new Whois();
@@ -63,7 +83,16 @@ public class Net extends Command {
                                 .addOptions(
                                         new OptionData(OptionType.STRING, "target", "IP address, domain, or subdomain", true),
                                         new OptionData(OptionType.INTEGER, "port", "TCP port from 1 to 65535", true)
-                                )
+                                ),
+                        new SubcommandData("http", "Inspect HTTP status, redirects, headers, and TLS")
+                                .addOption(OptionType.STRING, "url", "Public http or https URL", true),
+                        new SubcommandData("ssl", "Inspect an SSL/TLS certificate")
+                                .addOptions(
+                                        new OptionData(OptionType.STRING, "domain", "Public domain", true),
+                                        new OptionData(OptionType.INTEGER, "port", "TLS port, default 443", false)
+                                ),
+                        new SubcommandData("blacklist", "Check DNSBL blacklist zones")
+                                .addOption(OptionType.STRING, "target", "Public IP address, domain, or subdomain", true)
                 ));
     }
 
@@ -92,6 +121,18 @@ public class Net extends Command {
         }
         if ("port".equals(subcommand)) {
             executePort(event);
+            return;
+        }
+        if ("http".equals(subcommand)) {
+            executeHttp(event);
+            return;
+        }
+        if ("ssl".equals(subcommand)) {
+            executeSsl(event);
+            return;
+        }
+        if ("blacklist".equals(subcommand)) {
+            executeBlacklist(event);
             return;
         }
 
@@ -173,6 +214,112 @@ public class Net extends Command {
                 .build()).queue();
     }
 
+    private void executeHttp(SlashCommandInteractionEvent event) {
+        String input = event.getOption("url").getAsString().trim();
+        URI uri = normalizeHttpUri(input);
+        if (uri == null) {
+            event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.invalid_url", input)).build()).setEphemeral(true).queue();
+            return;
+        }
+        if (!isOwnerUser(event) && !isPublicDnsName(uri.getHost())) {
+            event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.private_target")).build()).setEphemeral(true).queue();
+            return;
+        }
+
+        event.deferReply().queue();
+        long started = System.currentTimeMillis();
+        try {
+            List<String> chain = new ArrayList<>();
+            URI current = uri;
+            HttpResponse<Void> response = null;
+            for (int i = 0; i <= MAX_REDIRECTS; i++) {
+                if (!isOwnerUser(event) && !isPublicDnsName(current.getHost())) {
+                    event.getHook().editOriginalEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.private_target")).build()).queue();
+                    return;
+                }
+                HttpRequest request = HttpRequest.newBuilder(current)
+                        .timeout(java.time.Duration.ofSeconds(HTTP_TIMEOUT_SECONDS))
+                        .method("GET", HttpRequest.BodyPublishers.noBody())
+                        .header("User-Agent", "XenoTools/1.2")
+                        .build();
+                response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.discarding());
+                chain.add(response.statusCode() + " " + current);
+                Optional<String> location = response.headers().firstValue("location");
+                if (response.statusCode() < 300 || response.statusCode() >= 400 || !location.isPresent()) {
+                    break;
+                }
+                current = current.resolve(location.get());
+                if (!"http".equalsIgnoreCase(current.getScheme()) && !"https".equalsIgnoreCase(current.getScheme())) {
+                    break;
+                }
+            }
+            long elapsed = System.currentTimeMillis() - started;
+            String headers = selectedHeaders(response);
+            String tls = "https".equalsIgnoreCase(current.getScheme()) ? tlsSummary(current.getHost(), port(current, 443)) : tr(event, "common.none");
+            event.getHook().editOriginalEmbeds(new CustomEmbedBuilder()
+                    .setTitle(tr(event, "net.http_title"))
+                    .setDescription(tr(event, "net.http_desc", response.statusCode(), current, elapsed, truncate(String.join("\n", chain), 900), headers, tls))
+                    .build()).queue();
+        } catch (Exception e) {
+            event.getHook().editOriginalEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.http_failed")).build()).queue();
+        }
+    }
+
+    private void executeSsl(SlashCommandInteractionEvent event) {
+        String host = normalizeHost(event.getOption("domain").getAsString().trim());
+        int port = event.getOption("port") == null ? 443 : event.getOption("port").getAsInt();
+        if (host == null || !DOMAIN_PATTERN.matcher(host).matches() || port < 1 || port > 65535) {
+            event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.invalid_target", event.getOption("domain").getAsString())).build()).setEphemeral(true).queue();
+            return;
+        }
+        if (!isOwnerUser(event) && !isPublicDnsName(host)) {
+            event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.private_target")).build()).setEphemeral(true).queue();
+            return;
+        }
+        event.deferReply().queue();
+        try {
+            event.getHook().editOriginalEmbeds(new CustomEmbedBuilder()
+                    .setTitle(tr(event, "net.ssl_title"))
+                    .setDescription(tlsSummary(host, port))
+                    .build()).queue();
+        } catch (Exception e) {
+            event.getHook().editOriginalEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.ssl_failed")).build()).queue();
+        }
+    }
+
+    private void executeBlacklist(SlashCommandInteractionEvent event) {
+        String target = event.getOption("target").getAsString().trim();
+        ResolvedTarget resolved = resolveTarget(target, isOwnerUser(event));
+        if (resolved.errorKey != null || resolved.address == null) {
+            event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.invalid_target", target)).build()).setEphemeral(true).queue();
+            return;
+        }
+        if (!isOwnerUser(event) && !isPublicAddress(resolved.address)) {
+            event.replyEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.private_target")).build()).setEphemeral(true).queue();
+            return;
+        }
+        event.deferReply().queue();
+        String reversed = reversedIpv4(resolved.address);
+        if (reversed == null) {
+            event.getHook().editOriginalEmbeds(CustomEmbedBuilder.error(tr(event, "common.error"), tr(event, "net.blacklist_ipv4_only")).build()).queue();
+            return;
+        }
+        StringBuilder results = new StringBuilder();
+        for (String zone : blacklistZones()) {
+            String query = reversed + "." + zone;
+            try {
+                InetAddress.getAllByName(query);
+                results.append("`").append(zone).append("`: ").append(tr(event, "net.blacklist_listed")).append("\n");
+            } catch (Exception e) {
+                results.append("`").append(zone).append("`: ").append(tr(event, "net.blacklist_not_listed")).append("\n");
+            }
+        }
+        event.getHook().editOriginalEmbeds(new CustomEmbedBuilder()
+                .setTitle(tr(event, "net.blacklist_title"))
+                .setDescription(tr(event, "net.blacklist_desc", resolved.address.getHostAddress(), results.toString().trim()))
+                .build()).queue();
+    }
+
     private ResolvedTarget resolveTarget(String target, boolean allowPrivate) {
         if (target == null || target.trim().isEmpty()) {
             return ResolvedTarget.error("net.invalid_target");
@@ -226,6 +373,23 @@ public class Net extends Command {
                 return null;
             }
             return IDN.toASCII(host.toLowerCase(Locale.ROOT));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private URI normalizeHttpUri(String input) {
+        try {
+            URI uri = URI.create(input.contains("://") ? input : "https://" + input);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                return null;
+            }
+            String host = uri.getHost();
+            if (host == null || host.trim().isEmpty()) {
+                return null;
+            }
+            return new URI(scheme, null, IDN.toASCII(host.toLowerCase(Locale.ROOT)), uri.getPort(), uri.getPath(), uri.getQuery(), null);
         } catch (Exception e) {
             return null;
         }
@@ -292,6 +456,64 @@ public class Net extends Command {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private String selectedHeaders(HttpResponse<?> response) {
+        if (response == null) return "";
+        List<String> names = Arrays.asList("server", "content-type", "content-length", "location", "strict-transport-security", "content-security-policy", "x-frame-options");
+        StringBuilder builder = new StringBuilder();
+        Map<String, List<String>> map = new LinkedHashMap<>(response.headers().map());
+        for (String name : names) {
+            List<String> values = map.get(name);
+            if (values != null && !values.isEmpty()) {
+                builder.append(name).append(": ").append(truncate(String.join(", ", values), 180)).append("\n");
+            }
+        }
+        return builder.length() == 0 ? "None" : truncate(builder.toString().trim(), 900);
+    }
+
+    private String tlsSummary(String host, int port) throws Exception {
+        SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+        try (SSLSocket socket = (SSLSocket) factory.createSocket()) {
+            socket.connect(new InetSocketAddress(host, port), 5000);
+            socket.setSoTimeout(5000);
+            socket.startHandshake();
+            SSLSession session = socket.getSession();
+            Certificate[] certificates = session.getPeerCertificates();
+            X509Certificate cert = (X509Certificate) certificates[0];
+            long days = TimeUnit.MILLISECONDS.toDays(cert.getNotAfter().getTime() - System.currentTimeMillis());
+            return "**Subject**: " + truncate(cert.getSubjectX500Principal().getName(), 300) + "\n"
+                    + "**Issuer**: " + truncate(cert.getIssuerX500Principal().getName(), 300) + "\n"
+                    + "**Valid From**: <t:" + (cert.getNotBefore().getTime() / 1000L) + ":f>\n"
+                    + "**Valid To**: <t:" + (cert.getNotAfter().getTime() / 1000L) + ":f>\n"
+                    + "**Days Remaining**: " + days + "\n"
+                    + "**Protocol**: `" + session.getProtocol() + "`\n"
+                    + "**Cipher**: `" + session.getCipherSuite() + "`";
+        }
+    }
+
+    private int port(URI uri, int fallback) {
+        return uri.getPort() > 0 ? uri.getPort() : fallback;
+    }
+
+    private List<String> blacklistZones() {
+        String configured = DOTENV.get("NET_BLACKLIST_ZONES", "zen.spamhaus.org,bl.spamcop.net");
+        List<String> zones = new ArrayList<>();
+        for (String zone : configured.split(",")) {
+            String trimmed = zone.trim().toLowerCase(Locale.ROOT);
+            if (!trimmed.isEmpty()) {
+                zones.add(trimmed);
+            }
+        }
+        return zones.isEmpty() ? Arrays.asList("zen.spamhaus.org", "bl.spamcop.net") : zones;
+    }
+
+    private String reversedIpv4(InetAddress address) {
+        byte[] bytes = address.getAddress();
+        if (bytes.length != 4) {
+            return null;
+        }
+        return (bytes[3] & 0xff) + "." + (bytes[2] & 0xff) + "." + (bytes[1] & 0xff) + "." + (bytes[0] & 0xff);
     }
 
     private PingResult runPing(String target) {

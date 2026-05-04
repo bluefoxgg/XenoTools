@@ -7,6 +7,7 @@ import com.bluefoxhost.models.LookupCacheEntry;
 import com.bluefoxhost.models.BotLog;
 import com.bluefoxhost.models.Reminder;
 import com.bluefoxhost.models.ScreenshotTarget;
+import com.bluefoxhost.models.Watch;
 import com.bluefoxhost.services.db.BotLogRepository;
 import com.bluefoxhost.services.db.CounterRepository;
 import com.bluefoxhost.services.db.CounterUpdateQueueRepository;
@@ -15,6 +16,7 @@ import com.bluefoxhost.services.db.GuildRepository;
 import com.bluefoxhost.services.db.LookupCacheRepository;
 import com.bluefoxhost.services.db.ReminderRepository;
 import com.bluefoxhost.services.db.ScreenshotTargetRepository;
+import com.bluefoxhost.services.db.WatchRepository;
 import com.bluefoxhost.util.I18n;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
@@ -40,6 +42,7 @@ public class DatabaseService {
     private final ReminderRepository reminderRepository;
     private final LookupCacheRepository lookupCacheRepository;
     private final ScreenshotTargetRepository screenshotTargetRepository;
+    private final WatchRepository watchRepository;
     private final Map<String, Boolean> bannedGuilds = new ConcurrentHashMap<>();
 
     public DatabaseService(String url, String username, String password) throws SQLException, ClassNotFoundException {
@@ -53,6 +56,7 @@ public class DatabaseService {
         this.reminderRepository = new ReminderRepository(connection);
         this.lookupCacheRepository = new LookupCacheRepository(connection);
         this.screenshotTargetRepository = new ScreenshotTargetRepository(connection);
+        this.watchRepository = new WatchRepository(connection);
         LOGGER.info("Connected to MySQL database");
     }
 
@@ -86,6 +90,10 @@ public class DatabaseService {
 
     public void createScreenshotTargetsTable() {
         screenshotTargetRepository.createTable();
+    }
+
+    public void createWatchesTable() {
+        watchRepository.createTable();
     }
 
     public LookupCacheEntry getLookupCacheEntry(String cacheType, String cacheKey) {
@@ -139,6 +147,52 @@ public class DatabaseService {
             return false;
         }
         return screenshotTargetRepository.delete(userId, name);
+    }
+
+    public long createWatch(Watch watch) {
+        if (watch == null) {
+            return 0L;
+        }
+        return watchRepository.insert(watch);
+    }
+
+    public List<Watch> getGuildWatches(String guildId) {
+        if (guildId == null) {
+            return java.util.Collections.emptyList();
+        }
+        return watchRepository.findByGuild(guildId);
+    }
+
+    public Watch getWatch(long id) {
+        if (id <= 0L) {
+            return null;
+        }
+        return watchRepository.findById(id);
+    }
+
+    public List<Watch> getDueWatches(long now, int limit) {
+        return watchRepository.findDue(now, Math.max(1, Math.min(50, limit)));
+    }
+
+    public void updateWatchResult(long id, String status, String summary, long nextRunAt) {
+        if (id <= 0L) {
+            return;
+        }
+        watchRepository.updateResult(id, status, summary, nextRunAt, System.currentTimeMillis());
+    }
+
+    public boolean setWatchEnabled(long id, boolean enabled) {
+        if (id <= 0L) {
+            return false;
+        }
+        return watchRepository.setEnabled(id, enabled, System.currentTimeMillis());
+    }
+
+    public boolean deleteWatch(long id) {
+        if (id <= 0L) {
+            return false;
+        }
+        return watchRepository.delete(id);
     }
 
     public long createBotLog(long createdAt, String level, String logger, String message, String thrown, String context) {

@@ -78,6 +78,10 @@ public class Ai extends Command {
 
     @Override
     public void execute(SlashCommandInteractionEvent event) {
+        if (!requirePremiumFeature(event)) {
+            return;
+        }
+
         boolean ephemeral = event.getOption("private") != null && event.getOption("private").getAsBoolean();
         String prompt = event.getOption("prompt").getAsString();
 
