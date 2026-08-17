@@ -1,0 +1,19 @@
+services:
+  xenotools:
+    build: .
+    restart: unless-stopped
+    environment:
+      XENOTOOLS_API_TOKEN: ${XENOTOOLS_API_TOKEN:?set XENOTOOLS_API_TOKEN}
+      XENOTOOLS_DISCORD_ENABLED: ${XENOTOOLS_DISCORD_ENABLED:-false}
+      DISCORD_TOKEN: ${DISCORD_TOKEN:-}
+      MYSQL_URL: ${MYSQL_URL:-}
+      MYSQL_USERNAME: ${MYSQL_USERNAME:-}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+      COUNTER_LIMIT: ${COUNTER_LIMIT:-6}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - xenotools-data:/var/lib/xenotools
+
+volumes:
+  xenotools-data:
