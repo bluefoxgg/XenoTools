@@ -8,4 +8,4 @@ script = ""
 [[actions]]
 name = "Run"
 icon = "run"
-command = "mvn compile exec:java -Dexec.mainClass=com.bluefoxhost.XenoTools"
+command = "mvn -B package && java -jar xenotools-app/target/xenotools.jar --help"
